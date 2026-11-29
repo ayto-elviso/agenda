@@ -242,13 +242,14 @@
     .cal-wrapper.grow { flex: 1; }
     .cal-wrapper.grow .btn-save { flex: 1; }
     .cal-menu {
-      position: absolute; right: 0; bottom: calc(100% + 8px);
+      position: absolute; left: 0; bottom: calc(100% + 8px); max-width: calc(100vw - 40px);
       min-width: 220px; z-index: 20;
       background: #fff; border: 1px solid var(--border-strong); border-radius: 12px;
       box-shadow: 0 8px 24px rgba(15, 41, 66, 0.18);
       padding: 6px; display: flex; flex-direction: column;
     }
     .cal-menu[hidden] { display: none; }
+    .cal-menu.down { bottom: auto; top: calc(100% + 8px); }
     .cal-menu a, .cal-menu button {
       display: block; width: 100%; text-align: left;
       padding: 12px 12px; border: 0; background: transparent; border-radius: 8px;
@@ -327,7 +328,7 @@
     .events-list { gap: 24px; padding: 24px 16px 32px; }
     .event-card { border-color: #c4cfdd; border-radius: 18px; }
     .event-content { padding: 20px; }
-    .event-flag { margin: 0 0 12px; }
+    .event-flag { display: flex; justify-content: flex-end; margin: 0 0 14px; }
     .badge { font-size: 13px; padding: 5px 12px; }
     .event-head { gap: 14px; margin-bottom: 18px; }
     .event-emoji-ball { width: 58px; height: 58px; font-size: 31px; }
@@ -1140,6 +1141,9 @@
         closeCalMenus();
         if (!wasOpen && menu) {
           menu.hidden = false;
+          // Si el botón está cerca de lo alto de la pantalla (bajo la cabecera fija), el menú se abre hacia abajo.
+          const pinned = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pin-h')) || 75;
+          menu.classList.toggle('down', calBtn.getBoundingClientRect().top < menu.offsetHeight + pinned + 70);
           calBtn.setAttribute('aria-expanded', 'true');
         }
         return;
