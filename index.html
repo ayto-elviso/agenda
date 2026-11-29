@@ -332,14 +332,17 @@
     .event-content { padding: 20px; }
     .event-flag { display: flex; justify-content: flex-end; margin: 0 0 14px; }
     .badge { font-size: 13px; padding: 5px 12px; }
-    .event-head { align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+    .event-head { align-items: center; gap: 14px; margin-bottom: 18px; }
+    .event-head.is-long { align-items: flex-start; }
+    .event-head.is-long .event-emoji-ball { margin-top: calc((2 * 1.25 * 22px - 46px) / 2); }
     .event-emoji-ball { width: 46px; height: 46px; font-size: 25px; }
-    .event-title { font-size: 22px; text-wrap: balance; padding-top: calc((46px - 1.25em) / 2); }
+    .event-title { font-size: 22px; text-wrap: balance; }
     .event-info { gap: 10px; }
     .info-row { font-size: 15px; }
-    .info-row { align-items: flex-start; gap: 14px; }
-    .info-row > span:last-child { padding-top: calc((34px - 1.35em) / 2); }
+    .info-row { align-items: center; gap: 14px; }
+    .info-row.is-long { align-items: flex-start; }
     .info-icon { width: 34px; height: 34px; margin-left: 12px; }
+    .info-row.is-long .info-icon { margin-top: calc((2 * 1.35em - 34px) / 2); }
     .info-icon svg { width: 18px; height: 18px; }
     .event-desc { margin-top: 18px; font-size: 15px; line-height: 1.6; color: #323e50; }
     .event-desc p { margin-bottom: 10px; }
@@ -1007,6 +1010,23 @@
         </article>`;
     }
 
+    // Una o dos líneas: la bola queda centrada con el texto. Tres o más: se centra con las dos
+    // primeras líneas y el resto del texto sigue hacia abajo.
+    function markLongLines() {
+      const check = (box, textSel) => {
+        const text = box.querySelector(textSel);
+        if (!text) return;
+        const lh = parseFloat(getComputedStyle(text).lineHeight);
+        const lines = lh ? Math.round(text.getBoundingClientRect().height / lh) : 0;
+        box.classList.toggle('is-long', lines >= 3);
+      };
+      document.querySelectorAll('.event-head').forEach((box) => check(box, '.event-title'));
+      document.querySelectorAll('.info-row').forEach((box) => check(box, ':scope > span:last-child'));
+    }
+    let markTimer = null;
+    window.addEventListener('resize', () => { clearTimeout(markTimer); markTimer = setTimeout(markLongLines, 100); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(markLongLines);
+
     function renderAgenda(events, query = '') {
       currentEvents = events;
       const container = document.getElementById('agendaContainer');
@@ -1042,6 +1062,7 @@
             ${group.items.map((ev) => renderEventCard(ev, ev._idx, today)).join('')}
           </div>
         </section>`).join('');
+      markLongLines();
     }
 
     /* =========================================================
