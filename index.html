@@ -332,12 +332,14 @@
     .event-content { padding: 20px; }
     .event-flag { display: flex; justify-content: flex-end; margin: 0 0 14px; }
     .badge { font-size: 13px; padding: 5px 12px; }
-    .event-head { gap: 14px; margin-bottom: 18px; }
-    .event-emoji-ball { width: 58px; height: 58px; font-size: 31px; }
-    .event-title { font-size: 22px; text-wrap: balance; }
+    .event-head { align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+    .event-emoji-ball { width: 46px; height: 46px; font-size: 25px; }
+    .event-title { font-size: 22px; text-wrap: balance; padding-top: calc((46px - 1.25em) / 2); }
     .event-info { gap: 10px; }
     .info-row { font-size: 15px; }
-    .info-icon { width: 34px; height: 34px; }
+    .info-row { align-items: flex-start; gap: 14px; }
+    .info-row > span:last-child { padding-top: calc((34px - 1.35em) / 2); }
+    .info-icon { width: 34px; height: 34px; margin-left: 12px; }
     .info-icon svg { width: 18px; height: 18px; }
     .event-desc { margin-top: 18px; font-size: 15px; line-height: 1.6; color: #323e50; }
     .event-desc p { margin-bottom: 10px; }
@@ -426,6 +428,9 @@
     // Si un título está escrito TODO en mayúsculas en el Excel, se muestra con
     // mayúscula inicial en cada palabra importante. Pon false para respetarlo tal cual.
     const NORMALIZE_UPPERCASE_TITLES = true;
+
+    // Si es true, la bola del emoji toma un tono muy suave según el color predominante del emoji.
+    const TINT_EMOJI_BALLS = true;
 
     const DAYS_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
     const DAYS_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -915,6 +920,44 @@
       return `<div class="info-row"><span class="info-icon">${icon}</span><span>${innerHtml}</span></div>`;
     }
 
+    const tintCache = new Map();
+    function emojiTint(emoji) {
+      if (!TINT_EMOJI_BALLS || !emoji) return '';
+      if (tintCache.has(emoji)) return tintCache.get(emoji);
+      let result = '';
+      try {
+        const size = 64;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.font = '48px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(emoji, size / 2, size / 2 + 3);
+        const data = ctx.getImageData(0, 0, size, size).data;
+        const bins = new Array(24).fill(0);   // histograma de tonos (15° cada uno), ponderado por intensidad
+        const sums = new Array(24).fill(0);
+        let total = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 200) continue;
+          const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+          const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+          if (d < 0.2 || max < 0.3) continue;  // grises, blancos y negros no cuentan
+          let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+          h = (h * 60 + 360) % 360;
+          const bin = Math.floor(h / 15) % 24;
+          bins[bin] += d; sums[bin] += d * h; total += d;
+        }
+        if (total > 3) {
+          let best = 0;
+          bins.forEach((v, i) => { if (v > bins[best]) best = i; });
+          result = `hsl(${Math.round(sums[best] / bins[best])}, 75%, 91%)`;
+        }
+      } catch (e) { /* sin canvas: se queda el gris de siempre */ }
+      tintCache.set(emoji, result);
+      return result;
+    }
+
     function renderEventCard(ev, index, today) {
       const badge = getBadge(ev, today);
       const title = prettyTitle(ev.titulo);
@@ -953,7 +996,7 @@
           <div class="event-content">
             ${badge ? `<div class="event-flag"><span class="badge ${badge.cls}">${badge.text}</span></div>` : ''}
             <div class="event-head">
-              ${ev.emoji ? `<span class="event-emoji-ball" aria-hidden="true">${escapeHtml(ev.emoji)}</span>` : ''}
+              ${ev.emoji ? `<span class="event-emoji-ball"${emojiTint(ev.emoji) ? ` style="background:${emojiTint(ev.emoji)}"` : ''} aria-hidden="true">${escapeHtml(ev.emoji)}</span>` : ''}
               <h3 class="event-title">${escapeHtml(title)}</h3>
             </div>
             <div class="event-info">${dateRow}${rows.join('')}</div>
