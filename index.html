@@ -310,6 +310,8 @@
 
     .site-footer { padding: 4px 16px 32px; text-align: center; font-size: 12px; color: var(--text-muted); }
     .site-footer p { margin: 4px 0; }
+    .site-footer .credit { margin-top: 2px; }
+    .site-footer .credit a { display: inline-block; padding: 8px 4px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 
     @media (min-width: 700px) {
       :root { --banner-h: 220px; --pin-h: 110px; }
@@ -344,6 +346,7 @@
     .btn { min-height: 54px; font-size: 16px; border-radius: 14px; }
     .btn svg { width: 20px; height: 20px; }
     .btn-primary { grid-column: 1 / -1; }
+    .event-actions .program-list { grid-column: 1 / -1; margin: 0; }
     .btn-primary svg { width: 18px; height: 18px; }
     .btn-save, .btn-share { width: 100%; padding: 0 8px; font-size: 15.5px; font-weight: 700; gap: 8px; }
     .cal-wrapper .btn-save { flex: 1; }
@@ -408,6 +411,7 @@
 
   <footer class="site-footer">
     <p id="updateInfo">Ayuntamiento de El Viso</p>
+    <p class="credit"><a href="https://mmoyano.carrd.co" target="_blank" rel="noopener noreferrer">Miguel Ángel Moyano, Comunicación Audiovisual</a></p>
   </footer>
 
   <script>
@@ -955,8 +959,7 @@
             <div class="event-info">${dateRow}${rows.join('')}</div>
             ${ev.descripcion ? `<div class="event-desc">${splitParagraphs(ev.descripcion).map((para) => `<p>${linkify(para)}</p>`).join('')}</div>` : ''}
             ${ev.cartel && resolvePoster(ev.cartel) ? `<button type="button" class="btn btn-poster" data-poster-index="${index}">${ICONS.image}<span>Ver cartel</span></button>` : ''}
-            <div class="event-actions">${programBtn}${saveBtn}${shareBtn}</div>
-            ${programList}
+            <div class="event-actions">${programBtn}${programList}${saveBtn}${shareBtn}</div>
           </div>
         </article>`;
     }
