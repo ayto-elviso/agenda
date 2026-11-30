@@ -243,12 +243,13 @@
     .cal-wrapper.grow .btn-save { flex: 1; }
     .cal-menu {
       position: absolute; left: 0; bottom: calc(100% + 8px); max-width: calc(100vw - 40px);
-      min-width: 220px; z-index: 20;
+      min-width: 250px; z-index: 20;
       background: #fff; border: 1px solid var(--border-strong); border-radius: 12px;
       box-shadow: 0 8px 24px rgba(15, 41, 66, 0.18);
       padding: 6px; display: flex; flex-direction: column;
     }
     .cal-menu[hidden] { display: none; }
+    .cal-menu-title { margin: 0; padding: 8px 12px 4px; font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
     .cal-menu.down { bottom: auto; top: calc(100% + 8px); }
     .cal-menu a, .cal-menu button {
       display: block; width: 100%; text-align: left;
@@ -672,6 +673,13 @@
       return { timed: false, start: fmtDate(ev.startDate), end: fmtDate(next) };
     }
 
+    // "Guardar": en Android abre directamente Google Calendar, en iPhone/iPad descarga el evento
+    // para el Calendario de Apple y en ordenador muestra un menú con las dos opciones.
+    const isAndroidDevice = () => /Android/i.test(navigator.userAgent);
+    const isIOSDevice = () => /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const ICS_DOWNLOADED_MSG = 'Evento descargado. Ábrelo para añadirlo a tu calendario.';
+
     function buildDetails(ev) {
       const parts = [];
       if (ev.descripcion) parts.push(ev.descripcion);
@@ -798,12 +806,12 @@
     }
 
     let toastTimer = null;
-    function showToast(message) {
+    function showToast(message, ms = 2800) {
       const el = document.getElementById('toast');
       el.textContent = message;
       el.hidden = false;
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
+      toastTimer = setTimeout(() => { el.hidden = true; }, ms);
     }
 
     async function copyText(text) {
@@ -985,10 +993,11 @@
       const menuId = `cal-menu-${index}`;
       const saveBtn = `
         <div class="cal-wrapper grow">
-          <button type="button" class="btn btn-save cal-btn" aria-expanded="false" aria-controls="${menuId}">${ICONS.calendarPlus}<span>Guardar</span></button>
+          <button type="button" class="btn btn-save cal-btn" data-cal-index="${index}" aria-expanded="false" aria-controls="${menuId}">${ICONS.calendarPlus}<span>Guardar</span></button>
           <div class="cal-menu" id="${menuId}" hidden>
-            <a href="${buildGoogleCalendarUrl(ev)}" target="_blank" rel="noopener noreferrer">Google Calendar</a>
-            <button type="button" data-ics-index="${index}">Apple / Outlook (.ics)</button>
+            <p class="cal-menu-title">Añadir a mi calendario</p>
+            <a href="${buildGoogleCalendarUrl(ev)}" target="_blank" rel="noopener noreferrer">Android (Calendario de Google)</a>
+            <button type="button" data-ics-index="${index}">iPhone (Calendario de Apple)</button>
           </div>
         </div>`;
 
@@ -1203,6 +1212,18 @@
 
       const calBtn = e.target.closest('.cal-btn');
       if (calBtn) {
+        const calEv = currentEvents[Number(calBtn.getAttribute('data-cal-index'))];
+        if (calEv && isAndroidDevice()) {
+          closeCalMenus();
+          window.open(buildGoogleCalendarUrl(calEv), '_blank', 'noopener');
+          return;
+        }
+        if (calEv && isIOSDevice()) {
+          closeCalMenus();
+          downloadIcsFile(calEv);
+          showToast(ICS_DOWNLOADED_MSG, 6500);
+          return;
+        }
         const menu = document.getElementById(calBtn.getAttribute('aria-controls'));
         const wasOpen = calBtn.getAttribute('aria-expanded') === 'true';
         closeCalMenus();
@@ -1219,7 +1240,7 @@
       const icsBtn = e.target.closest('[data-ics-index]');
       if (icsBtn) {
         const ev = currentEvents[Number(icsBtn.getAttribute('data-ics-index'))];
-        if (ev) downloadIcsFile(ev);
+        if (ev) { downloadIcsFile(ev); showToast(ICS_DOWNLOADED_MSG, 6500); }
       }
 
       if (!e.target.closest('.cal-menu')) closeCalMenus();
