@@ -637,7 +637,53 @@
       return `Del ${wd(s)} ${s.getDate()} de ${MONTHS_LONG[s.getMonth()]} al ${wd(e)} ${e.getDate()} de ${MONTHS_LONG[e.getMonth()]}`;
     }
 
+    // Fechas reales de un evento de varios días, leídas de su programación ("Jueves 3, a las 17:30h",
+    // "viernes 25 de diciembre"…). Solo se aceptan si TODAS coinciden con el calendario (el día de la
+    // semana y el número encajan dentro de las fechas del evento). Si no, devuelve null.
+    const WEEKDAY_INDEX = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+    function programDates(ev) {
+      if (ev._pdates !== undefined) return ev._pdates;
+      let result = null;
+      const text = normalizeText(ev.programa);
+      const re = new RegExp('(?:^|[^a-z])(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\\s+(\\d{1,2})(?![\\d:])(?!\\s?h\\b)(?:\\s+de\\s+(' + MONTHS_LONG.join('|') + '))?', 'g');
+      const found = new Map();
+      let any = false;
+      let allValid = true;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        any = true;
+        const wd = WEEKDAY_INDEX[m[1]];
+        const day = Number(m[2]);
+        const month = m[3] ? MONTHS_LONG.indexOf(m[3]) : null;
+        let match = null;
+        const cur = new Date(ev.startDate.getFullYear(), ev.startDate.getMonth(), 1);
+        for (let i = 0; i < 24 && cur <= ev.endDate; i++) {
+          if (month === null || cur.getMonth() === month) {
+            const d = new Date(cur.getFullYear(), cur.getMonth(), day);
+            if (d.getMonth() === cur.getMonth() && d.getDay() === wd && d >= ev.startDate && d <= ev.endDate) { match = d; break; }
+          }
+          cur.setMonth(cur.getMonth() + 1);
+        }
+        if (match) found.set(match.getTime(), match); else allValid = false;
+      }
+      if (any && allValid && found.size) result = Array.from(found.values()).sort((x, y) => x - y);
+      ev._pdates = result;
+      return result;
+    }
+
     function getBadge(ev, today) {
+      // Con fechas reales en la programación, las etiquetas solo hablan de esos días.
+      const dates = programDates(ev);
+      if (dates) {
+        if (dates.some((d) => isSameDay(d, today))) return { cls: 'badge-hoy', text: 'Hoy' };
+        const next = dates.find((d) => d > today);
+        if (!next) return null;
+        const n = daysBetween(today, next);
+        if (n === 1) return { cls: 'badge-manana', text: 'Mañana' };
+        if (n >= 2 && n <= 7) return { cls: 'badge-semana', text: 'Esta semana' };
+        return null;
+      }
+      // Sin fechas reconocibles: se mantiene el comportamiento de siempre.
       const isRange = !isSameDay(ev.startDate, ev.endDate);
       if (isSameDay(ev.startDate, today)) return { cls: 'badge-hoy', text: 'Hoy' };
       if (ev.startDate < today && ev.endDate >= today) {
