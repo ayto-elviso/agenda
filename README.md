@@ -25,6 +25,7 @@ Aplicación web progresiva (PWA) estática en HTML, CSS y JavaScript puro, pensa
 - Cabecera parcialmente fija: al bajar, la foto sube como un bloque entero junto con el escudo, el título y el subtítulo, hasta quedar fija su mitad inferior con la barra de búsqueda, y justo debajo el mes en curso.
 - Una tarjeta por evento: fecha, hora, lugar, inscripción, descripción y programa desplegable.
 - Avisos: **Hoy**, **Mañana**, **Esta semana** (próximos 7 días) y **En curso** (eventos de varios días ya iniciados).
+- Franja «Hoy tenemos» bajo la cabecera: bolas con el emoji de los eventos que llevan hoy la etiqueta «Hoy». Al tocar una, la página baja hasta ese evento y lo resalta un momento. Se oculta si hoy no hay ninguno y mientras se usa el buscador.
 - En eventos de varios días, si la programación incluye fechas del tipo «Jueves 3, a las 17:30h» o «viernes 25 de diciembre» y todas coinciden con el calendario, los avisos Hoy/Mañana/Esta semana se calculan con esas fechas reales. Si no se reconocen, se mantiene «En curso».
 - Enlaces pulsables en la descripción, el programa y la inscripción: direcciones web (con o sin `https://`), correos, teléfonos españoles de 9 dígitos (`tel:`) y números precedidos de la palabra «WhatsApp» (abren un chat de WhatsApp).
 - La bola del emoji puede tomar un tono suave según el color del emoji: se controla con `TINT_EMOJI_BALLS` al principio del script de `index.html` (activado; pon `false` para volver al gris).
