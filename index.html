@@ -357,27 +357,39 @@
     .btn-save, .btn-share { width: 100%; padding: 0 8px; font-size: 15.5px; font-weight: 700; gap: 8px; }
     .cal-wrapper .btn-save { flex: 1; }
 
-    /* ===== Franja "Hoy tenemos" ===== */
+    /* ===== Franja "La agenda de hoy" ===== */
     .site-header.has-strip { border-bottom: 0; padding-bottom: 20px; }
     .today-strip { background: #fff; border-bottom: 1px solid var(--border); }
     .today-strip[hidden] { display: none; }
-    .today-inner { max-width: 720px; margin: 0 auto; padding: 0 16px 26px; }
-    .today-title { margin: 0 0 16px; text-align: center; font-size: 16px; font-weight: 800; color: var(--navy); }
-    .today-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 10px; }
+    .today-inner { max-width: 720px; margin: 0 auto; padding: 0 0 26px; }
+    .today-title { margin: 0 0 14px; padding: 0 16px; text-align: center; font-size: 16px; font-weight: 800; color: var(--navy); }
+    /* Fila deslizable: centrada si caben todas, y con deslizamiento lateral si no. */
+    .today-list {
+      display: flex; padding: 2px 16px 4px;
+      overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 16px;
+      overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .today-list::-webkit-scrollbar { display: none; }
+    .today-list::before, .today-list::after { content: ''; flex: 0 0 0; margin: 0 auto; }
+    .today-list.more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); }
+    .today-list.more-left { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent); }
+    .today-list.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 34px, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, transparent, #000 34px, #000 calc(100% - 34px), transparent); }
     .today-item {
-      width: 88px; padding: 0; border: 0; background: transparent;
+      flex: 0 0 auto; width: 88px; padding: 0; border: 0; background: transparent; scroll-snap-align: start;
       display: flex; flex-direction: column; align-items: center; gap: 8px;
       color: var(--text-main); text-align: center;
     }
+    .today-item + .today-item { margin-left: 8px; } /* separación sin 'gap', para no desplazar los extremos */
     .today-item:active .today-ball { transform: scale(.95); }
     .today-ball {
-      width: 60px; height: 60px; border-radius: 50%; background: var(--bg-soft);
+      width: 54px; height: 54px; border-radius: 50%; background: var(--bg-soft);
       display: flex; align-items: center; justify-content: center;
-      font-size: 31px; line-height: 1; transition: transform .1s;
+      font-size: 28px; line-height: 1; transition: transform .1s;
     }
-    .today-ball svg { width: 26px; height: 26px; color: var(--navy); }
+    .today-ball svg { width: 24px; height: 24px; color: var(--navy); }
     .today-name {
-      font-size: 12.5px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;
+      font-size: 12.5px; font-weight: 700; line-height: 1.25; overflow-wrap: break-word;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
     }
     .event-card { scroll-margin-top: 14px; } /* la cabecera fija ya se descuenta con scroll-padding-top de html */
@@ -1202,7 +1214,7 @@
       });
     }
 
-    // "Hoy tenemos": bolas de los eventos que llevan la etiqueta "Hoy" (con las mismas reglas que las
+    // "La agenda de hoy": bolas de los eventos que llevan la etiqueta "Hoy" (con las mismas reglas que las
     // tarjetas). Al tocar una, la página baja hasta ese evento y lo resalta un momento.
     function renderTodayStrip(events) {
       const strip = document.getElementById('todayStrip');
@@ -1217,14 +1229,27 @@
         header.classList.remove('has-strip');
         return;
       }
-      strip.innerHTML = `<div class="today-inner"><h2 class="today-title">Hoy tenemos</h2><div class="today-list">${list.map((ev) => {
+      strip.innerHTML = `<div class="today-inner"><h2 class="today-title">La agenda de hoy</h2><div class="today-list">${list.map((ev) => {
         const tint = emojiTint(ev.emoji);
         const title = prettyTitle(ev.titulo);
         return `<button type="button" class="today-item" data-today-target="evento-${ev._idx}" aria-label="Ir al evento: ${escapeHtml(title)}"><span class="today-ball"${tint ? ` style="background:${tint}"` : ''} aria-hidden="true">${ev.emoji ? escapeHtml(ev.emoji) : ICONS.calendar}</span><span class="today-name">${escapeHtml(title)}</span></button>`;
       }).join('')}</div></div>`;
       strip.hidden = false;
       header.classList.add('has-strip');
+      const listEl = strip.querySelector('.today-list');
+      listEl.addEventListener('scroll', updateTodayHints, { passive: true });
+      updateTodayHints();
     }
+
+    // Marca si hay más bolas a izquierda/derecha para difuminar el borde correspondiente.
+    function updateTodayHints() {
+      const list = document.querySelector('.today-list');
+      if (!list) return;
+      const max = list.scrollWidth - list.clientWidth;
+      list.classList.toggle('more-right', max > 2 && list.scrollLeft < max - 2);
+      list.classList.toggle('more-left', list.scrollLeft > 2);
+    }
+    window.addEventListener('resize', updateTodayHints);
 
     function goToEvent(id) {
       const card = document.getElementById(id);
