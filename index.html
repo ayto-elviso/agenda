@@ -372,11 +372,11 @@
     }
     .today-list::-webkit-scrollbar { display: none; }
     .today-list::before, .today-list::after { content: ''; flex: 0 0 0; margin: 0 auto; }
-    .today-list.more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); }
-    .today-list.more-left { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent); }
-    .today-list.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 34px, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, transparent, #000 34px, #000 calc(100% - 34px), transparent); }
+    .today-list.more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+    .today-list.more-left { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent); }
+    .today-list.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, transparent, #000 22px, #000 calc(100% - 22px), transparent); }
     .today-item {
-      flex: 0 0 auto; width: 88px; padding: 0; border: 0; background: transparent; scroll-snap-align: start;
+      flex: 0 0 auto; width: clamp(72px, calc((100% + 16px) / 3.5 - 8px), 120px); padding: 0; border: 0; background: transparent; scroll-snap-align: start;
       display: flex; flex-direction: column; align-items: center; gap: 8px;
       color: var(--text-main); text-align: center;
     }
