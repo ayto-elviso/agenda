@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agenda-el-viso-v6';
+const CACHE_NAME = 'agenda-el-viso-v7';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,9 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-192.png',
   './icon-maskable-512.png',
-  './apple-touch-icon.png'
+  './apple-touch-icon.png',
+  './fonts/plus-jakarta-sans-latin-wght-normal.woff2',
+  './fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2'
 ];
 
 self.addEventListener('install', (event) => {

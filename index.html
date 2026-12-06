@@ -13,10 +13,19 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="preload" as="image" href="cabecera.jpg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preload" as="font" type="font/woff2" href="fonts/plus-jakarta-sans-latin-wght-normal.woff2" crossorigin />
   <style>
+    /* Plus Jakarta Sans (licencia SIL OFL), alojada en /fonts: sin depender de Google y con la agenda funcionando sin conexión */
+    @font-face {
+      font-family: 'Plus Jakarta Sans'; font-style: normal; font-display: swap; font-weight: 200 800;
+      src: url(fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: 'Plus Jakarta Sans'; font-style: normal; font-display: swap; font-weight: 200 800;
+      src: url(fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2) format('woff2');
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
     :root {
       --navy: #0f2942;
       --bg-page: #e1e6ee;
@@ -399,6 +408,28 @@
       0%, 55% { box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.85), var(--shadow-card); }
       100% { box-shadow: var(--shadow-card); }
     }
+
+    /* ===== Página de revisión (solo con #revisar en la dirección) ===== */
+    .review-panel { position: fixed; inset: 0; z-index: 80; background: var(--bg-page); overflow-y: auto; }
+    .review-panel[hidden] { display: none; }
+    .review-inner { max-width: 720px; margin: 0 auto; padding: 20px 16px 56px; }
+    .review-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .review-bar h1 { margin: 0; font-size: 22px; font-weight: 800; color: var(--navy); }
+    .review-meta { margin: 8px 0 14px; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+    .review-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .review-chip { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; background: #fff; border: 1px solid var(--border); color: var(--navy); }
+    .review-chip.error { background: #fde8e6; border-color: #f3b9b3; color: #8f2318; }
+    .review-chip.warn { background: #fdf0dc; border-color: #f0cf9c; color: #8a4b05; }
+    .review-chip.info { background: #e3eefc; border-color: #bcd4f5; color: #1e3a8a; }
+    .review-item { background: #fff; border: 1px solid var(--border); border-left: 5px solid #3b82f6; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; font-size: 14.5px; line-height: 1.45; color: var(--text-main); }
+    .review-item.error { border-left-color: #c0392b; }
+    .review-item.warn { border-left-color: #d97706; }
+    .review-item .where { margin-bottom: 3px; font-size: 12.5px; font-weight: 800; color: var(--text-muted); }
+    .review-group { margin: 22px 0 10px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+    .review-ok { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; font-weight: 700; color: #1d6b3a; }
+    .review-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+    .review-btn { min-height: 46px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--navy); color: #fff; font: 700 15px 'Plus Jakarta Sans', system-ui, sans-serif; }
+    .review-btn.secondary { background: #fff; color: var(--navy); border: 1px solid var(--border-strong); }
   </style>
 </head>
 <body>
@@ -457,6 +488,8 @@
       <a class="poster-open" id="posterOpen" target="_blank" rel="noopener noreferrer">Abrir en otra pestaña</a>
     </div>
   </div>
+
+  <div class="review-panel" id="reviewPanel" role="dialog" aria-modal="true" aria-label="Revisión de datos" hidden></div>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -689,11 +722,11 @@
     function programDates(ev) {
       if (ev._pdates !== undefined) return ev._pdates;
       let result = null;
+      const invalid = [];
       const text = normalizeText(ev.programa);
       const re = new RegExp('(?:^|[^a-z])(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\\s+(\\d{1,2})(?![\\d:])(?!\\s?h\\b)(?:\\s+de\\s+(' + MONTHS_LONG.join('|') + '))?', 'g');
       const found = new Map();
       let any = false;
-      let allValid = true;
       let m;
       while ((m = re.exec(text)) !== null) {
         any = true;
@@ -701,18 +734,30 @@
         const day = Number(m[2]);
         const month = m[3] ? MONTHS_LONG.indexOf(m[3]) : null;
         let match = null;
+        let mismatch = null;
         const cur = new Date(ev.startDate.getFullYear(), ev.startDate.getMonth(), 1);
         for (let i = 0; i < 24 && cur <= ev.endDate; i++) {
           if (month === null || cur.getMonth() === month) {
             const d = new Date(cur.getFullYear(), cur.getMonth(), day);
-            if (d.getMonth() === cur.getMonth() && d.getDay() === wd && d >= ev.startDate && d <= ev.endDate) { match = d; break; }
+            if (d.getMonth() === cur.getMonth() && d >= ev.startDate && d <= ev.endDate) {
+              if (d.getDay() === wd) { match = d; break; }
+              if (!mismatch) mismatch = d;
+            }
           }
           cur.setMonth(cur.getMonth() + 1);
         }
-        if (match) found.set(match.getTime(), match); else allValid = false;
+        if (match) found.set(match.getTime(), match);
+        else invalid.push({
+          text: `${m[1]} ${day}${m[3] ? ' de ' + m[3] : ''}`,
+          reason: mismatch
+            ? `el ${mismatch.getDate()} de ${MONTHS_LONG[mismatch.getMonth()]} de ${mismatch.getFullYear()} es ${DAYS_FULL[mismatch.getDay()].toLowerCase()}`
+            : 'no hay ningún día con ese número dentro de las fechas del evento'
+        });
       }
-      if (any && allValid && found.size) result = Array.from(found.values()).sort((x, y) => x - y);
+      if (any && !invalid.length && found.size) result = Array.from(found.values()).sort((x, y) => x - y);
       ev._pdates = result;
+      ev._pinvalid = invalid;
+      ev._pany = any;
       return result;
     }
 
@@ -1068,7 +1113,10 @@
       const dateRow = `<div class="info-row"><span class="info-icon">${ICONS.calendar}</span><span class="info-date">${escapeHtml(formatDateLabel(ev))}</span></div>`;
       const rows = [];
       if (ev.hora) rows.push(infoRow(ICONS.clock, escapeHtml(ev.hora)));
-      if (ev.lugar) rows.push(infoRow(ICONS.pin, escapeHtml(ev.lugar)));
+      if (ev.lugar) {
+        const mapUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(buildLocation(ev));
+        rows.push(infoRow(ICONS.pin, `<a class="map-link" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Ver ${escapeHtml(ev.lugar)} en el mapa">${escapeHtml(ev.lugar)}</a>`));
+      }
       if (ev.inscripcion) rows.push(infoRow(ICONS.clipboard, `<strong>Inscripción:</strong> ${linkify(ev.inscripcion)}`));
 
       let programBtn = '';
@@ -1276,6 +1324,7 @@
       allEvents = events;
       dataLoaded = true;
       applyFilter();
+      if (window.refreshReviewPanel) window.refreshReviewPanel();
     }
 
     (function setupSearch() {
@@ -1406,49 +1455,64 @@
     /* =========================================================
        CARGA DE DATOS (con copia local para usar sin conexión)
        ========================================================= */
+    let lastParse = null; // lo que la app ha entendido de la hoja (lo usa la página #revisar)
+
     function processGviz(text) {
       const jsonStr = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1);
       const data = JSON.parse(jsonStr);
 
       let cols = data.table.cols.map((c) => (c.label || '').trim());
       let rows = data.table.rows || [];
+      let rowOffset = 2;
 
       if (!cols.some(Boolean) && rows.length > 0 && rows[0].c) {
         cols = rows[0].c.map((cell) => (cell && cell.v !== null && cell.v !== undefined ? String(cell.v).trim() : ''));
         rows = rows.slice(1);
+        rowOffset = 3;
       }
 
       const today = startOfToday();
 
-      return rows
-        .map((row, rowIndex) => {
-          const obj = {};
-          cols.forEach((col, i) => {
-            const cell = row.c && row.c[i];
-            obj[col] = cell && cell.v !== null && cell.v !== undefined ? String(cell.v).trim() : '';
-          });
+      const infos = rows.map((row, rowIndex) => {
+        const obj = {};
+        cols.forEach((col, i) => {
+          const cell = row.c && row.c[i];
+          obj[col] = cell && cell.v !== null && cell.v !== undefined ? String(cell.v).trim() : '';
+        });
+        const info = { row: rowIndex + rowOffset, obj, ev: null, status: 'ok' };
 
-          if (!obj.Titulo) return null;
-          const startDate = parseSheetDate(obj.Fecha_Inicio);
-          if (!startDate) {
-            console.warn(`Agenda: fila ${rowIndex + 2} ignorada, fecha de inicio no válida:`, obj.Fecha_Inicio);
-            return null;
-          }
-          const endDate = parseSheetDate(obj.Fecha_Fin) || startDate;
+        if (!Object.keys(obj).some((k) => obj[k])) { info.status = 'empty'; return info; }
+        if (!obj.Titulo) { info.status = 'no-title'; return info; }
+        const startDate = parseSheetDate(obj.Fecha_Inicio);
+        if (!startDate) {
+          info.status = 'bad-start';
+          console.warn(`Agenda: fila ${info.row} ignorada, fecha de inicio no válida:`, obj.Fecha_Inicio);
+          return info;
+        }
+        const endDate = parseSheetDate(obj.Fecha_Fin);
+        info.badEnd = !!obj.Fecha_Fin && !endDate;
+        const end = endDate || startDate;
+        info.endBeforeStart = end < startDate;
+        info.ev = {
+          emoji: obj.Emoji || '',
+          titulo: obj.Titulo,
+          startDate,
+          endDate: end,
+          hora: obj.Hora || '',
+          lugar: obj.Lugar || '',
+          programa: obj.Programa || '',
+          inscripcion: obj.Inscripcion || '',
+          descripcion: obj.Descripcion || '',
+          cartel: obj.Cartel || ''
+        };
+        info.past = end < today;
+        return info;
+      });
 
-          return {
-            emoji: obj.Emoji || '',
-            titulo: obj.Titulo,
-            startDate,
-            endDate,
-            hora: obj.Hora || '',
-            lugar: obj.Lugar || '',
-            programa: obj.Programa || '',
-            inscripcion: obj.Inscripcion || '',
-            descripcion: obj.Descripcion || '',
-            cartel: obj.Cartel || ''
-          };
-        })
+      lastParse = { cols, infos, today };
+
+      return infos
+        .map((i) => i.ev)
         .filter((ev) => ev && ev.endDate >= today)
         .sort((a, b) => {
           const diff = a.startDate - b.startDate;
@@ -1488,36 +1552,198 @@
       else el.textContent = 'Actualizando…';
     }
 
-    async function loadEvents() {
+    const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+    const REFRESH_AFTER_MS = 30 * 60 * 1000;
+    let lastText = null;
+    let lastDay = dayKey();
+    let lastRefresh = Date.now();
+    let refreshing = false;
+
+    async function loadEvents(isRefresh = false) {
       const container = document.getElementById('agendaContainer');
       const cached = readCache();
 
       // Pinta enseguida el último listado guardado mientras se consulta el Excel.
-      if (cached) {
+      if (cached && !isRefresh) {
         try {
+          lastText = cached.text;
           setEvents(processGviz(cached.text));
           setStatus('loading');
         } catch (e) { /* copia dañada: se espera a la red */ }
       }
 
+      refreshing = true;
       try {
         const response = await fetch(GVIZ_URL, { cache: 'no-store' });
         if (!response.ok) throw new Error('Error de red al consultar la hoja');
         const text = await response.text();
         const events = processGviz(text);
         saveCache(text);
-        setEvents(events);
+        if (text !== lastText) setEvents(events);   // si no hay cambios, no se vuelve a dibujar
+        lastText = text;
+        lastRefresh = Date.now();
+        lastDay = dayKey();
         setStatus('ok', Date.now());
       } catch (err) {
-        if (cached) {
-          setStatus('offline', cached.ts);
+        if (dataLoaded) {
+          setStatus('offline', isRefresh || !cached ? lastRefresh : cached.ts);
         } else {
           container.innerHTML = '<div class="state-box"><p>No se ha podido cargar la agenda en este momento. Inténtalo de nuevo en unos instantes.</p></div>';
           setStatus('error');
           document.getElementById('updateInfo').textContent = 'Ayuntamiento de El Viso';
         }
+      } finally {
+        refreshing = false;
       }
     }
+
+    // Al volver a la app (o cada pocos minutos con ella abierta): si ha cambiado el día se recalculan las
+    // etiquetas y los eventos terminados, y si han pasado más de 30 minutos se vuelve a consultar el Excel.
+    function refreshIfNeeded() {
+      if (document.visibilityState !== 'visible' || !dataLoaded || refreshing) return;
+      const dayChanged = dayKey() !== lastDay;
+      const stale = Date.now() - lastRefresh > REFRESH_AFTER_MS;
+      if (dayChanged && lastText) {
+        lastDay = dayKey();
+        try { setEvents(processGviz(lastText)); } catch (e) { /* se vuelve a pedir abajo */ }
+      }
+      if (dayChanged || stale) loadEvents(true);
+    }
+    document.addEventListener('visibilitychange', refreshIfNeeded);
+    window.addEventListener('pageshow', refreshIfNeeded);
+    window.addEventListener('focus', refreshIfNeeded);
+    setInterval(refreshIfNeeded, 5 * 60 * 1000);
+
+    /* =========================================================
+       REVISIÓN DE DATOS (se abre con #revisar al final de la dirección)
+       ========================================================= */
+    const EXPECTED_COLS = ['Emoji', 'Titulo', 'Fecha_Inicio', 'Fecha_Fin', 'Hora', 'Lugar', 'Programa', 'Inscripcion', 'Descripcion', 'Cartel'];
+    const colKey = (c) => normalizeText(c).replace(/[^a-z]/g, '');
+    const LEVEL_LABEL = { error: 'Corregir', warn: 'Revisar', info: 'Nota' };
+
+    function buildDiagnostics() {
+      if (!lastParse) return null;
+      const { cols, infos } = lastParse;
+      const items = [];
+      const add = (level, row, title, text) => items.push({ level, row, title, text });
+
+      // Cabeceras
+      EXPECTED_COLS.forEach((name) => {
+        if (cols.includes(name) || cols.some((c) => c && colKey(c) === colKey(name))) return;
+        const level = name === 'Titulo' || name === 'Fecha_Inicio' ? 'error' : name === 'Cartel' ? 'info' : 'warn';
+        add(level, 0, 'Cabeceras', `Falta la columna «${name}»${name === 'Cartel' ? ' (opcional)' : ''}.`);
+      });
+      cols.forEach((c) => {
+        if (!c || c === 'Tipo' || EXPECTED_COLS.includes(c)) return;
+        const near = EXPECTED_COLS.find((n) => colKey(n) === colKey(c));
+        add(near ? 'error' : 'info', 0, 'Cabeceras', near
+          ? `La cabecera «${c}» debe llamarse exactamente «${near}». Mientras tanto, esa columna se ignora.`
+          : `La columna «${c}» no se usa en la agenda.`);
+      });
+
+      // Filas
+      const seen = new Map();
+      const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('es', { granularity: 'grapheme' }) : null;
+      let published = 0, past = 0, ignored = 0;
+
+      infos.forEach((info) => {
+        const o = info.obj;
+        if (info.status === 'empty') return;
+        if (info.status === 'no-title') { ignored++; add('error', info.row, '', 'Fila ignorada: tiene datos pero falta el Titulo.'); return; }
+        if (info.status === 'bad-start') {
+          ignored++;
+          add('error', info.row, o.Titulo, o.Fecha_Inicio
+            ? `Fila ignorada: no se entiende Fecha_Inicio «${o.Fecha_Inicio}». Escríbela como AAAA-MM-DD (por ejemplo 2026-12-04).`
+            : 'Fila ignorada: falta Fecha_Inicio.');
+          return;
+        }
+        const ev = info.ev;
+        const title = prettyTitle(ev.titulo);
+        if (info.badEnd) add('warn', info.row, title, `No se entiende Fecha_Fin «${o.Fecha_Fin}»: se trata como un evento de un solo día.`);
+        if (info.endBeforeStart) add('error', info.row, title, 'Fecha_Fin es anterior a Fecha_Inicio.');
+        if (info.past) { past++; return; }
+        published++;
+
+        const key = normalizeText(ev.titulo) + '|' + ev.startDate.getTime();
+        if (seen.has(key)) add('warn', info.row, title, `Posible duplicado de la fila ${seen.get(key)} (mismo título y misma fecha de inicio).`);
+        else seen.set(key, info.row);
+
+        const multi = !isSameDay(ev.startDate, ev.endDate);
+        if (!ev.hora) {
+          if (!multi) add('warn', info.row, title, 'Sin hora: saldrá al final del día y se guardará en el calendario como evento de todo el día.');
+        } else if (!extractTimes(ev.hora).length) {
+          add('warn', info.row, title, `La hora «${ev.hora}» no tiene el formato HH:MM (por ejemplo 17:00 h): se guardará en el calendario como evento de todo el día.`);
+        }
+        if (!ev.lugar) add('info', info.row, title, 'Sin lugar.');
+        if (!ev.descripcion) add('info', info.row, title, 'Sin descripción.');
+        if (!ev.emoji) add('info', info.row, title, 'Sin emoji: se mostrará un icono de calendario.');
+        else if (segmenter && [...segmenter.segment(ev.emoji)].length > 1) add('warn', info.row, title, `Hay más de un emoji («${ev.emoji}»): conviene dejar solo uno.`);
+        if (ev.titulo === ev.titulo.toUpperCase() && ev.titulo !== ev.titulo.toLowerCase()) add('info', info.row, title, 'El título está todo en mayúsculas: la app lo convierte, pero es mejor escribirlo en minúsculas normales.');
+        if (ev.titulo.length > 70) add('info', info.row, title, `Título largo (${ev.titulo.length} caracteres).`);
+        if (/^inscripci[oó]n\s*:/i.test(ev.inscripcion)) add('warn', info.row, title, 'La inscripción empieza por «Inscripción:», que la app ya añade sola: se vería repetido.');
+        if (ev.cartel && !resolvePoster(ev.cartel)) add('warn', info.row, title, `El cartel «${ev.cartel}» no es un enlace válido: no aparecerá el botón.`);
+
+        programDates(ev);
+        (ev._pinvalid || []).forEach((bad) => add('warn', info.row, title, `En la programación, «${bad.text}» no cuadra: ${bad.reason}. Mientras haya un fallo, no se usan las fechas de la programación y sale «En curso».`));
+        if (multi && ev.programa && !ev._pany) add('info', info.row, title, 'Evento de varios días sin fechas reconocibles en la programación: llevará la etiqueta «En curso» y no saldrá en «La agenda de hoy» (salvo el primer día).');
+        if (multi && !ev.programa) add('info', info.row, title, 'Evento de varios días sin programación: llevará la etiqueta «En curso».');
+      });
+
+      const order = { error: 0, warn: 1, info: 2 };
+      items.sort((a, b) => order[a.level] - order[b.level] || a.row - b.row);
+      return { items, published, past, ignored };
+    }
+
+    function reviewReportText(d) {
+      const lines = [`Informe de revisión · Agenda de El Viso · ${new Date().toLocaleDateString('es-ES')}`,
+        `Eventos publicados: ${d.published} · ya pasados: ${d.past} · filas ignoradas: ${d.ignored}`, ''];
+      d.items.forEach((i) => lines.push(`[${LEVEL_LABEL[i.level].toUpperCase()}] ${i.row ? 'Fila ' + i.row : 'Hoja'}${i.title ? ' · ' + i.title : ''}: ${i.text}`));
+      if (!d.items.length) lines.push('Todo en orden.');
+      return lines.join('\n');
+    }
+
+    function renderReview() {
+      const panel = document.getElementById('reviewPanel');
+      const d = buildDiagnostics();
+      const status = (document.getElementById('updateInfo') || {}).textContent || '';
+      const head = '<div class="review-bar"><h1>Revisión de datos</h1><button type="button" class="review-btn" data-review-close>Cerrar</button></div>';
+      if (!d) { panel.innerHTML = `<div class="review-inner">${head}<p class="review-meta">Cargando los datos de la hoja…</p></div>`; return; }
+      const count = (lvl) => d.items.filter((i) => i.level === lvl).length;
+      const groups = ['error', 'warn', 'info'].map((lvl) => {
+        const list = d.items.filter((i) => i.level === lvl);
+        if (!list.length) return '';
+        const name = { error: 'Corregir (la app no lo muestra bien o ignora la fila)', warn: 'Revisar', info: 'Notas' }[lvl];
+        return `<h2 class="review-group">${name}</h2>` + list.map((i) =>
+          `<div class="review-item ${lvl}"><div class="where">${i.row ? 'Fila ' + i.row : 'Hoja'}${i.title ? ' · ' + escapeHtml(i.title) : ''}</div>${escapeHtml(i.text)}</div>`).join('');
+      }).join('');
+      panel.innerHTML = `<div class="review-inner">${head}
+        <p class="review-meta">Eventos publicados: <strong>${d.published}</strong> · ya pasados: ${d.past} · filas ignoradas: ${d.ignored}<br>${escapeHtml(status)}</p>
+        <div class="review-chips"><span class="review-chip error">${count('error')} por corregir</span><span class="review-chip warn">${count('warn')} por revisar</span><span class="review-chip info">${count('info')} notas</span></div>
+        ${d.items.length ? groups : '<div class="review-ok">Todo en orden: la app ha entendido todas las filas.</div>'}
+        <div class="review-actions"><button type="button" class="review-btn" data-review-copy>Copiar informe</button><button type="button" class="review-btn secondary" data-review-close>Cerrar</button></div>
+      </div>`;
+    }
+
+    (function setupReview() {
+      const panel = document.getElementById('reviewPanel');
+      const open = () => { renderReview(); panel.hidden = false; panel.scrollTop = 0; document.body.style.overflow = 'hidden'; };
+      const close = () => {
+        panel.hidden = true;
+        document.body.style.overflow = '';
+        if (location.hash === '#revisar') history.replaceState(null, '', location.pathname + location.search);
+      };
+      window.refreshReviewPanel = () => { if (!panel.hidden) renderReview(); };
+      window.addEventListener('hashchange', () => { if (location.hash === '#revisar') open(); else if (!panel.hidden) close(); });
+      panel.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-review-close]')) { close(); return; }
+        if (e.target.closest('[data-review-copy]')) {
+          const d = buildDiagnostics();
+          if (d) showToast((await copyText(reviewReportText(d))) ? 'Informe copiado.' : 'No se ha podido copiar el informe.');
+        }
+      });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
+      if (location.hash === '#revisar') open();
+    })();
 
     /* =========================================================
        AVISO DISCRETO PARA INSTALAR LA APP
