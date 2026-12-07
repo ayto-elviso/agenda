@@ -1763,10 +1763,22 @@
        ========================================================= */
     const AGENDA_URL = 'https://ayto-elviso.github.io/agenda/';
     const AGENDA_URL_SHORT = 'ayto-elviso.github.io/agenda';
-    const WEEK_W = 1080, WEEK_H = 1350, WEEK_MARGIN = 56, HERO_H = 268, FOOT_H = 190;
-    const LIST_TOP = HERO_H + 26, LIST_BOTTOM = WEEK_H - FOOT_H - 24;
+    const WEEK_W = 1080, WEEK_H = 1350, WEEK_MARGIN = 56, HERO_H = 268, FOOT_H = 160;
+    const LIST_TOP = HERO_H + 14, LIST_BOTTOM = WEEK_H - FOOT_H - 10;
     const WEEKDAY_ABBR = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
-    const rowsHeight = (n) => (n === 1 ? 92 : 56 * n - 8);
+    // PLANTILLA FIJA: todas las medidas de la imagen están en estas constantes y no se recalculan según el contenido.
+    // Eventos que duran esta cantidad de días (o más) dentro de la semana van arriba, sin cuadro de día
+    const FEATURED_MIN_DAYS = 4;
+    // Medidas de la lista (px sobre el lienzo de 1080×1350)
+    const TILE_X = WEEK_MARGIN, TILE_W = 112, TILE_H = 96;
+    // Cada fila se alinea por arriba: cuadro del día, bola del emoji y primera línea del título (centrada con la bola)
+    const BALL = 46, BALL_X = TILE_X + TILE_W + 26, TITLE_X = BALL_X + BALL + 18;
+    const FEAT_BALL_X = TILE_X, FEAT_TITLE_X = FEAT_BALL_X + BALL + 18;   // «varios días»: sin cuadro, alineados a la izquierda con los cuadros de día
+    const TITLE_SIZE = 80, SUBTITLE_SIZE = 30;
+    const SHOW_LOCATION = true;   // subtítulo pequeño con el lugar de cada evento (false = sin lugar)
+    const TITLE_FS = 33, TITLE_LH = 38, TIME_FS = 29, SUB_FS = 26, SUB_H = 32, ROW_GAP = 16, BLOCK_PAD = 14, SEP_H = 3;
+    const WEEK_FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
+    const WEEK_EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 
     const clock = (min) => `${pad(Math.floor(min / 60))}:${pad(min % 60)} h`;
     function fmtHora(text) {
@@ -1774,6 +1786,8 @@
       if (!t.length) return String(text || '').trim();
       return t.length >= 2 && /\d\s*h?\s*a\s*\d/i.test(text) ? `${clock(t[0])} a ${clock(t[1])}` : clock(t[0]);
     }
+    // En la imagen, los tramos se escriben más cortos: «17:00 a 21:00 h»
+    const compactHora = (h) => String(h || '').replace(/^(\d{1,2}:\d{2}) h a /, '$1 a ');
 
     // Hora concreta de un día dentro de la programación ("Viernes 4 de diciembre: de 17:00 h a 21:00 h")
     function horaFromProgram(ev, day) {
@@ -1800,36 +1814,148 @@
       return out.sort((a, b) => parseTimeMinutes(a.hora) - parseTimeMinutes(b.hora));
     }
 
+    // Días de la semana (monday..sunday) en los que un evento de varios días está activo.
+    // Con fechas reconocidas en la programación, solo esas fechas; si no, todos los días entre inicio y fin.
+    function weekActiveDays(ev, monday) {
+      const out = [];
+      const dates = programDates(ev);
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        if (d < ev.startDate || d > ev.endDate) continue;
+        if (dates && !dates.some((x) => isSameDay(x, d))) continue;
+        out.push(d);
+      }
+      return out;
+    }
+
+    function activeDaysLabel(days) {
+      if (days.length === 7) return 'Todos los días';
+      const lower = (d) => DAYS_FULL[d.getDay()].toLowerCase();
+      const contiguous = days.every((d, i) => i === 0 || (d - days[i - 1]) / 86400000 < 1.5);
+      if (contiguous) return `Del ${lower(days[0])} al ${lower(days[days.length - 1])}`;
+      const names = days.map(lower);
+      const text = names.slice(0, -1).join(', ') + ' y ' + names[names.length - 1];
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+
     function weekDays(offset) {
       const base = startOfToday();
       const monday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay() + 6) % 7) + 7 * offset);
       const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
       const all = lastParse ? lastParse.infos.map((i) => i.ev).filter(Boolean) : [];
+
+      // Eventos de 4 días o más dentro de la semana: van aparte, al principio
+      const featured = [];
+      const regular = [];
+      all.forEach((ev) => {
+        if (!isSameDay(ev.startDate, ev.endDate)) {
+          const active = weekActiveDays(ev, monday);
+          if (active.length >= FEATURED_MIN_DAYS) {
+            featured.push({ ev, hora: programDates(ev) ? '' : fmtHora(ev.hora), label: activeDaysLabel(active), count: active.length });
+            return;
+          }
+        }
+        regular.push(ev);
+      });
+      featured.sort((a, b) => b.count - a.count || parseTimeMinutes(a.hora) - parseTimeMinutes(b.hora) || a.ev.startDate - b.ev.startDate);
+
       const days = [];
       for (let i = 0; i < 7; i++) {
         const date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
-        const items = weekEventsOf(date, all);
+        const items = weekEventsOf(date, regular);
         if (items.length) days.push({ date, items });
       }
-      return { monday, sunday, days, range: formatDateLabel({ startDate: monday, endDate: sunday }) };
+      return { monday, sunday, days, featured, range: formatDateLabel({ startDate: monday, endDate: sunday }) };
     }
 
-    // Reparte los días en diapositivas sin partir un día salvo que no quepa en una sola
-    function packSlides(days) {
+    let measureCtxCache = null;
+    const measureCtx = () => measureCtxCache || (measureCtxCache = document.createElement('canvas').getContext('2d'));
+
+    function fitText(ctx, text, maxW) {
+      if (ctx.measureText(text).width <= maxW) return text;
+      let t = text;
+      while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+      return t.trimEnd() + '…';
+    }
+
+    // Parte un título en una o dos líneas (equilibradas); si aun así no cabe, acorta la última con «…»
+    function wrapTitle(ctx, text, maxW) {
+      if (ctx.measureText(text).width <= maxW) return { lines: [text], cut: false };
+      const words = text.split(/\s+/);
+      let best = null;
+      for (let k = 1; k < words.length; k++) {
+        const a = words.slice(0, k).join(' '), b = words.slice(k).join(' ');
+        const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width;
+        if (wa <= maxW && wb <= maxW) {
+          const score = Math.max(wa, wb);
+          if (!best || score < best.score) best = { lines: [a, b], score };
+        }
+      }
+      if (best) return { lines: best.lines, cut: false };
+      let first = '', i = 0;
+      while (i < words.length - 1 && ctx.measureText(first ? first + ' ' + words[i] : words[i]).width <= maxW) { first = first ? first + ' ' + words[i] : words[i]; i++; }
+      if (!first) { first = words[0]; i = 1; }
+      return { lines: [fitText(ctx, first, maxW), fitText(ctx, words.slice(i).join(' '), maxW)].filter(Boolean), cut: true };
+    }
+
+    // Calcula las líneas del título (máximo dos) y la altura de la fila de cada evento.
+    // La hora va siempre a la derecha; el título se ajusta al espacio que queda.
+    function layoutItem(it, featured) {
+      const ctx = measureCtx();
+      const title = prettyTitle(it.ev.titulo);
+      const out = Object.assign({}, it);
+      const titleX = featured ? FEAT_TITLE_X : TITLE_X;
+      const fullW = WEEK_W - WEEK_MARGIN - titleX;
+      out.timeText = compactHora(it.hora);
+      ctx.font = `700 ${TIME_FS}px ${WEEK_FONT}`;
+      const timeW = out.timeText ? ctx.measureText(out.timeText).width + 26 : 0;
+      ctx.font = `800 ${TITLE_FS}px ${WEEK_FONT}`;
+      out.lines = wrapTitle(ctx, title, fullW - timeW).lines;
+      // Subtítulo pequeño: etiqueta de «varios días» (azul) y/o lugar (gris)
+      ctx.font = `700 ${SUB_FS}px ${WEEK_FONT}`;
+      out.subLabel = featured ? it.label : '';
+      const place = SHOW_LOCATION ? String(it.ev.lugar || '').trim() : '';
+      const labelW = out.subLabel ? ctx.measureText(out.subLabel + (place ? ' · ' : '')).width : 0;
+      out.subPlace = place ? fitText(ctx, place, fullW - labelW) : '';
+      out.hasSub = !!(out.subLabel || out.subPlace);
+      const textH = (BALL - TITLE_LH) / 2 + out.lines.length * TITLE_LH + (out.hasSub ? SUB_H : 0);
+      out.h = Math.max(BALL, textH) + ROW_GAP;
+      return out;
+    }
+
+    // Altura de las filas (sin el hueco tras la última)
+    const itemsHeight = (items) => items.reduce((s, it) => s + it.h, 0) - (items.length ? ROW_GAP : 0);
+    // Los días tienen una altura mínima (la del cuadro del día); «varios días» no lleva cuadro
+    const blockHeight = (items, featured) => (featured ? itemsHeight(items) : Math.max(TILE_H, itemsHeight(items))) + 2 * BLOCK_PAD;
+
+    // Reparte los bloques (primero «Varios días», luego cada día) en diapositivas sin partir un día
+    // salvo que no quepa en una sola
+    function packSlides(days, featured) {
       const cap = LIST_BOTTOM - LIST_TOP;
-      const maxRows = Math.floor((cap - 30 + 8) / 56);
+      const blocks = [];
+      if (featured && featured.length) blocks.push({ featured: true, items: featured });
+      days.forEach((d) => blocks.push({ date: d.date, items: d.items }));
       const slides = [];
       let cur = [];
       let used = 0;
-      days.forEach((day) => {
-        let items = day.items.slice();
+      blocks.forEach((block) => {
+        let items = block.items.map((it) => layoutItem(it, !!block.featured));
         while (items.length) {
-          const n = Math.min(items.length, maxRows);
-          let h = rowsHeight(n) + 30 + (cur.length ? 3 : 0);
-          if (cur.length && used + h > cap) { slides.push(cur); cur = []; used = 0; h = rowsHeight(n) + 30; }
-          cur.push({ date: day.date, items: items.slice(0, n) });
-          used += h;
-          items = items.slice(n);
+          const sep = cur.length ? SEP_H : 0;
+          if (cur.length && used + sep + blockHeight(items, block.featured) > cap) {
+            if (blockHeight(items, block.featured) <= cap) { slides.push(cur); cur = []; used = 0; continue; }
+          }
+          const room = cap - used - sep;
+          let take = 0;
+          while (take < items.length && blockHeight(items.slice(0, take + 1), block.featured) <= room) take++;
+          if (take === 0) {
+            if (cur.length) { slides.push(cur); cur = []; used = 0; continue; }
+            take = 1;
+          }
+          const part = items.slice(0, take);
+          cur.push({ date: block.date, featured: !!block.featured, items: part });
+          used += sep + blockHeight(part, block.featured);
+          items = items.slice(take);
           if (items.length) { slides.push(cur); cur = []; used = 0; }
         }
       });
@@ -1845,26 +1971,20 @@
       ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
       ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
     }
-    function fitText(ctx, text, maxW) {
-      if (ctx.measureText(text).width <= maxW) return text;
-      let t = text;
-      while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
-      return t.trimEnd() + '…';
-    }
 
     function drawWeekSlide(slide, index, total, range, assets) {
       const canvas = document.createElement('canvas');
       canvas.width = WEEK_W; canvas.height = WEEK_H;
       const ctx = canvas.getContext('2d');
-      const FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
-      const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      const FONT = WEEK_FONT, EMOJI = WEEK_EMOJI_FONT;
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, WEEK_W, WEEK_H);
 
-      // Cabecera: foto con velo azul, escudo a la izquierda y título en blanco
+      // Cabecera: foto con un velo azul que va de transparente (arriba) a azul (abajo), escudo y título en blanco
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, WEEK_W, HERO_H); ctx.clip();
       const k = Math.max(WEEK_W / assets.photo.width, HERO_H / assets.photo.height);
       ctx.drawImage(assets.photo, (WEEK_W - assets.photo.width * k) / 2, (HERO_H - assets.photo.height * k) / 2, assets.photo.width * k, assets.photo.height * k);
-      const veil = ctx.createLinearGradient(0, 0, 0, HERO_H); veil.addColorStop(0, 'rgba(10,28,48,.60)'); veil.addColorStop(1, 'rgba(10,28,48,.66)');
+      const veil = ctx.createLinearGradient(0, 0, 0, HERO_H);
+      veil.addColorStop(0, 'rgba(10,28,48,0)'); veil.addColorStop(1, 'rgba(10,28,48,.55)');
       ctx.fillStyle = veil; ctx.fillRect(0, 0, WEEK_W, HERO_H); ctx.restore();
 
       const logo = 168, lx = WEEK_MARGIN, ly = (HERO_H - logo) / 2;
@@ -1873,76 +1993,88 @@
       ctx.save(); ctx.beginPath(); ctx.arc(lx + logo / 2, ly + logo / 2, logo / 2, 0, Math.PI * 2); ctx.clip();
       ctx.drawImage(assets.escudo, lx, ly, logo, logo); ctx.restore();
 
-      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
-      ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
-      const tx = lx + logo + 38;
-      ctx.font = `800 60px ${FONT}`; ctx.fillText('Agenda de la semana', tx, 74);
-      ctx.font = `600 34px ${FONT}`;
-      let r2 = range; const maxRange = WEEK_W - tx - WEEK_MARGIN;
-      if (ctx.measureText(r2).width > maxRange) ctx.font = `600 30px ${FONT}`;
-      ctx.fillText(r2, tx, 152);
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 3;
+      ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+      const tx = lx + logo + 36;
+      ctx.font = `800 ${TITLE_SIZE}px ${FONT}`; ctx.fillText('AGENDA SEMANAL', tx, 134);
+      ctx.font = `600 ${SUBTITLE_SIZE}px ${FONT}`; ctx.fillText(range, tx, 182);
       ctx.restore();
 
-      if (total > 1) {
-        const label = `${index + 1}/${total}`;
-        ctx.font = `800 30px ${FONT}`; const w = ctx.measureText(label).width + 40;
-        ctx.fillStyle = '#fff'; roundRectPath(ctx, WEEK_W - WEEK_MARGIN - w, 30, w, 48, 24); ctx.fill();
-        ctx.fillStyle = '#0f2942'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(label, WEEK_W - WEEK_MARGIN - w / 2, 55);
-      }
-
-      // Días y eventos (el número del día se alinea con las dos primeras filas, como los iconos de la app)
+      // Días y eventos (el recuadro del día se alinea con la primera fila, como los iconos de la app)
       let y = LIST_TOP;
       slide.forEach((block, bi) => {
-        const n = block.items.length;
+        const items = block.items;
+        const sum = itemsHeight(items);
+        const contentH = block.featured ? sum : Math.max(TILE_H, sum);
         if (bi > 0) {
           ctx.save(); ctx.strokeStyle = '#cbd5e2'; ctx.lineWidth = 3; ctx.setLineDash([2, 7]); ctx.lineCap = 'round';
           ctx.beginPath(); ctx.moveTo(WEEK_MARGIN, y + 1.5); ctx.lineTo(WEEK_W - WEEK_MARGIN, y + 1.5); ctx.stroke(); ctx.restore();
-          y += 3;
+          y += SEP_H;
         }
-        const top = y + 15;
-        const contentH = rowsHeight(n);
-        const tileTop = top + (n === 1 ? 0 : 6);
-        const rowsTop = top + (n === 1 ? 22 : 0);
-        const tileX = WEEK_MARGIN, tileW = 112, tileH = 92;
+        const top = y + BLOCK_PAD;
 
-        ctx.fillStyle = '#0f2942'; roundRectPath(ctx, tileX, tileTop, tileW, tileH, 20); ctx.fill();
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,.85)';
-        ctx.font = `700 23px ${FONT}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
-        ctx.fillText(WEEKDAY_ABBR[block.date.getDay()], tileX + tileW / 2 + 1, tileTop + 28);
-        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-        ctx.fillStyle = '#fff'; ctx.font = `800 46px ${FONT}`; ctx.fillText(String(block.date.getDate()), tileX + tileW / 2, tileTop + 62);
+        if (!block.featured) {
+          ctx.fillStyle = '#0f2942'; roundRectPath(ctx, TILE_X, top, TILE_W, TILE_H, 20); ctx.fill();
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,.85)';
+          ctx.font = `700 23px ${FONT}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+          ctx.fillText(WEEKDAY_ABBR[block.date.getDay()], TILE_X + TILE_W / 2 + 1, top + 30);
+          if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+          ctx.fillStyle = '#fff'; ctx.font = `800 46px ${FONT}`; ctx.fillText(String(block.date.getDate()), TILE_X + TILE_W / 2, top + 65);
+        }
 
-        const ballX = tileX + tileW + 26, ball = 48, titleX = ballX + ball + 16;
-        block.items.forEach((it, ri) => {
-          const cy = rowsTop + ri * 56 + ball / 2;
-          ctx.beginPath(); ctx.arc(ballX + ball / 2, cy, ball / 2, 0, Math.PI * 2); ctx.fillStyle = emojiTint(it.ev.emoji) || '#eef2f7'; ctx.fill();
+        let ry = top;
+        items.forEach((it) => {
+          const cy = ry + BALL / 2;   // centro de la primera línea y de la bola
+          const bx = block.featured ? FEAT_BALL_X : BALL_X, titleX = block.featured ? FEAT_TITLE_X : TITLE_X;
+          ctx.beginPath(); ctx.arc(bx + BALL / 2, cy, BALL / 2, 0, Math.PI * 2); ctx.fillStyle = emojiTint(it.ev.emoji) || '#eef2f7'; ctx.fill();
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#182230';
-          if (it.ev.emoji) { ctx.font = `26px ${EMOJI}`; ctx.fillText(it.ev.emoji, ballX + ball / 2, cy + 2); }
-          let timeW = 0;
-          ctx.textAlign = 'right'; ctx.font = `700 26px ${FONT}`; ctx.fillStyle = '#3d495c';
-          if (it.hora) { ctx.fillText(it.hora, WEEK_W - WEEK_MARGIN, cy + 1); timeW = ctx.measureText(it.hora).width + 24; }
-          ctx.textAlign = 'left'; ctx.font = `800 29px ${FONT}`; ctx.fillStyle = '#182230';
-          ctx.fillText(fitText(ctx, prettyTitle(it.ev.titulo), WEEK_W - WEEK_MARGIN - timeW - titleX), titleX, cy + 1);
+          if (it.ev.emoji) { ctx.font = `25px ${EMOJI}`; ctx.fillText(it.ev.emoji, bx + BALL / 2, cy + 2); }
+
+          ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          const n = it.lines.length;
+          const textTop = ry + (BALL - TITLE_LH) / 2;
+          ctx.font = `800 ${TITLE_FS}px ${FONT}`; ctx.fillStyle = '#182230';
+          it.lines.forEach((line, li) => ctx.fillText(line, titleX, textTop + TITLE_LH * (li + 0.5) + 1));
+          if (it.hasSub) {
+            const sy = textTop + n * TITLE_LH + SUB_H / 2 + 1;
+            ctx.font = `700 ${SUB_FS}px ${FONT}`; let sx = titleX;
+            if (it.subLabel) {
+              const text = it.subLabel + (it.subPlace ? ' · ' : '');
+              ctx.fillStyle = '#1f5fa3'; ctx.fillText(text, sx, sy); sx += ctx.measureText(text).width;
+            }
+            if (it.subPlace) { ctx.fillStyle = '#5a677a'; ctx.fillText(it.subPlace, sx, sy); }
+          }
+          if (it.timeText) {
+            ctx.textAlign = 'right'; ctx.font = `700 ${TIME_FS}px ${FONT}`; ctx.fillStyle = '#3d495c';
+            ctx.fillText(it.timeText, WEEK_W - WEEK_MARGIN, cy + 1);
+          }
+          ry += it.h;
         });
-        y = top + contentH + 15;
+        y = top + contentH + BLOCK_PAD;
       });
 
-      // Pie: código QR y dirección
-      ctx.fillStyle = '#0f2942'; ctx.fillRect(0, WEEK_H - FOOT_H, WEEK_W, FOOT_H);
-      const qrBox = 150, qx = WEEK_MARGIN, qy = WEEK_H - FOOT_H + (FOOT_H - qrBox) / 2;
-      ctx.fillStyle = '#fff'; roundRectPath(ctx, qx, qy, qrBox, qrBox, 18); ctx.fill();
-      ctx.imageSmoothingEnabled = false; ctx.drawImage(assets.qr, qx + 16, qy + 16, qrBox - 32, qrBox - 32); ctx.imageSmoothingEnabled = true;
-      const fx = qx + qrBox + 32;
-      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = '#fff'; ctx.font = `800 37px ${FONT}`; ctx.fillText('Toda la agenda, siempre al día', fx, qy + 52);
-      ctx.fillStyle = '#8ec5ff'; ctx.font = `700 31px ${FONT}`; ctx.fillText(AGENDA_URL_SHORT, fx, qy + 96);
-      ctx.fillStyle = '#c9d6e6'; ctx.font = `500 26px ${FONT}`; ctx.fillText('Ayuntamiento de El Viso · Córdoba', fx, qy + 134);
+      // Pie: dirección de la agenda y contador de páginas
+      const footTop = WEEK_H - FOOT_H, fy = footTop + FOOT_H / 2;
+      ctx.fillStyle = '#0f2942'; ctx.fillRect(0, footTop, WEEK_W, FOOT_H);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#c9d6e6'; ctx.font = `600 30px ${FONT}`; ctx.fillText('La agenda de El Viso siempre al día:', WEEK_MARGIN, fy - 28);
+      ctx.fillStyle = '#fff'; ctx.font = `800 42px ${FONT}`; ctx.fillText(AGENDA_URL_SHORT, WEEK_MARGIN, fy + 22);
+      if (total > 1) {
+        const label = `${index + 1}/${total}`, w = 110, h = 58, px = WEEK_W - WEEK_MARGIN - w;
+        ctx.fillStyle = '#fff'; roundRectPath(ctx, px, fy - h / 2, w, h, h / 2); ctx.fill();
+        ctx.fillStyle = '#0f2942'; ctx.textAlign = 'center'; ctx.font = `800 34px ${FONT}`; ctx.fillText(label, px + w / 2, fy + 2);
+      }
 
       return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     }
 
     function weekCaption(week) {
-      const lines = ['📅 Agenda de la semana en El Viso', week.range, ''];
+      const lines = ['📅 Agenda semanal en El Viso', week.range, ''];
+      if (week.featured.length) {
+        lines.push('Durante varios días');
+        week.featured.forEach((it) => lines.push(`${it.ev.emoji ? it.ev.emoji + ' ' : ''}${prettyTitle(it.ev.titulo)} · ${it.label.charAt(0).toLowerCase() + it.label.slice(1)}${it.hora ? ' · ' + it.hora : ''}`));
+        lines.push('');
+      }
       week.days.forEach((d) => {
         lines.push(`${DAYS_FULL[d.date.getDay()]} ${d.date.getDate()}`);
         d.items.forEach((it) => lines.push(`${it.ev.emoji ? it.ev.emoji + ' ' : ''}${prettyTitle(it.ev.titulo)}${it.hora ? ' · ' + it.hora : ''}`));
@@ -1961,17 +2093,17 @@
       const tabs = `<div class="week-tabs"><button type="button" class="week-tab" data-week-offset="0" aria-pressed="${weekOffset === 0}">Esta semana</button><button type="button" class="week-tab" data-week-offset="1" aria-pressed="${weekOffset === 1}">Próxima semana</button></div>`;
       if (!lastParse) { panel.innerHTML = `<div class="review-inner">${head}<p class="review-meta">Cargando los datos de la hoja…</p></div>`; return; }
       const week = weekDays(weekOffset);
-      if (!week.days.length) {
+      if (!week.days.length && !week.featured.length) {
         panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">${escapeHtml(week.range)}</p><div class="review-ok">No hay actividades en esta semana.</div></div>`;
         weekState = null; return;
       }
       panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">${escapeHtml(week.range)}<br>Preparando las imágenes…</p></div>`;
       try {
-        await Promise.all(['800 60px', '600 34px', '700 26px', '500 26px'].map((f) => document.fonts.load(`${f} "Plus Jakarta Sans"`)));
-        const [photo, escudo, qr] = await Promise.all([loadImage('cabecera.jpg'), loadImage('escudo.png'), loadImage('qr-agenda.png')]);
-        const slides = packSlides(week.days);
+        await Promise.all(['800 80px', '800 33px', '700 29px', '700 26px', '600 30px'].map((f) => document.fonts.load(`${f} "Plus Jakarta Sans"`)));
+        const [photo, escudo] = await Promise.all([loadImage('cabecera.jpg'), loadImage('escudo.png')]);
+        const slides = packSlides(week.days, week.featured);
         const blobs = [];
-        for (let i = 0; i < slides.length; i++) blobs.push(await drawWeekSlide(slides[i], i, slides.length, week.range, { photo, escudo, qr }));
+        for (let i = 0; i < slides.length; i++) blobs.push(await drawWeekSlide(slides[i], i, slides.length, week.range, { photo, escudo }));
         if (id !== weekBuildId) return; // se ha pedido otra semana mientras tanto
         if (weekState) weekState.urls.forEach((u) => URL.revokeObjectURL(u));
         const urls = blobs.map((b) => URL.createObjectURL(b));
@@ -1980,7 +2112,7 @@
         weekState = { urls, files, caption: weekCaption(week) };
         const canShare = !!(navigator.canShare && navigator.canShare({ files }));
         panel.innerHTML = `<div class="review-inner">${head}${tabs}
-          <p class="review-meta">${escapeHtml(week.range)}<br>${blobs.length === 1 ? '1 imagen' : blobs.length + ' imágenes (carrusel)'} · ${week.days.reduce((n, d) => n + d.items.length, 0)} actividades</p>
+          <p class="review-meta">${escapeHtml(week.range)}<br>${blobs.length === 1 ? '1 imagen' : blobs.length + ' imágenes (carrusel)'} · ${week.days.reduce((n, d) => n + d.items.length, week.featured.length)} actividades</p>
           ${urls.map((u, i) => `<figure class="week-slide"><img src="${u}" alt="Agenda de la semana, imagen ${i + 1} de ${urls.length}" /><div class="week-slide-bar"><span>${blobs.length > 1 ? `Imagen ${i + 1} de ${blobs.length}` : 'Imagen'}</span><a class="review-btn secondary" href="${u}" download="${files[i].name}">Descargar</a></div></figure>`).join('')}
           <div class="review-actions">${canShare ? '<button type="button" class="review-btn" data-week-share>Compartir imágenes</button>' : ''}<button type="button" class="review-btn${canShare ? ' secondary' : ''}" data-week-copy>Copiar texto</button></div>
         </div>`;
