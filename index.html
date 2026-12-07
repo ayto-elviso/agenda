@@ -430,6 +430,15 @@
     .review-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
     .review-btn { min-height: 46px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--navy); color: #fff; font: 700 15px 'Plus Jakarta Sans', system-ui, sans-serif; }
     .review-btn.secondary { background: #fff; color: var(--navy); border: 1px solid var(--border-strong); }
+
+    /* ===== Agenda de la semana (solo con #semana en la dirección) ===== */
+    .review-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+    .week-tabs { display: flex; gap: 6px; padding: 4px; margin: 14px 0; background: #fff; border: 1px solid var(--border); border-radius: 14px; }
+    .week-tab { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--navy); font: 700 15px 'Plus Jakarta Sans', system-ui, sans-serif; }
+    .week-tab[aria-pressed="true"] { background: var(--navy); color: #fff; }
+    .week-slide { margin: 0 0 16px; padding: 10px; background: #fff; border: 1px solid var(--border); border-radius: 14px; }
+    .week-slide img { display: block; width: 100%; height: auto; border-radius: 8px; }
+    .week-slide-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
   </style>
 </head>
 <body>
@@ -488,6 +497,8 @@
       <a class="poster-open" id="posterOpen" target="_blank" rel="noopener noreferrer">Abrir en otra pestaña</a>
     </div>
   </div>
+
+  <div class="review-panel" id="weekPanel" role="dialog" aria-modal="true" aria-label="Agenda de la semana" hidden></div>
 
   <div class="review-panel" id="reviewPanel" role="dialog" aria-modal="true" aria-label="Revisión de datos" hidden></div>
 
@@ -1325,6 +1336,7 @@
       dataLoaded = true;
       applyFilter();
       if (window.refreshReviewPanel) window.refreshReviewPanel();
+      if (window.refreshWeekPanel) window.refreshWeekPanel();
     }
 
     (function setupSearch() {
@@ -1743,6 +1755,264 @@
       });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
       if (location.hash === '#revisar') open();
+    })();
+
+    /* =========================================================
+       AGENDA DE LA SEMANA (se abre con #semana al final de la dirección)
+       Genera imágenes de 1080×1350 (carrusel si hay muchos eventos) y un texto para la publicación.
+       ========================================================= */
+    const AGENDA_URL = 'https://ayto-elviso.github.io/agenda/';
+    const AGENDA_URL_SHORT = 'ayto-elviso.github.io/agenda';
+    const WEEK_W = 1080, WEEK_H = 1350, WEEK_MARGIN = 56, HERO_H = 268, FOOT_H = 190;
+    const LIST_TOP = HERO_H + 26, LIST_BOTTOM = WEEK_H - FOOT_H - 24;
+    const WEEKDAY_ABBR = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
+    const rowsHeight = (n) => (n === 1 ? 92 : 56 * n - 8);
+
+    const clock = (min) => `${pad(Math.floor(min / 60))}:${pad(min % 60)} h`;
+    function fmtHora(text) {
+      const t = extractTimes(text);
+      if (!t.length) return String(text || '').trim();
+      return t.length >= 2 && /\d\s*h?\s*a\s*\d/i.test(text) ? `${clock(t[0])} a ${clock(t[1])}` : clock(t[0]);
+    }
+
+    // Hora concreta de un día dentro de la programación ("Viernes 4 de diciembre: de 17:00 h a 21:00 h")
+    function horaFromProgram(ev, day) {
+      const wd = normalizeText(DAYS_FULL[day.getDay()]);
+      const re = new RegExp('(?:^|[^a-z])' + wd + '\\s+' + day.getDate() + '(?![\\d:])');
+      const line = splitProgram(ev.programa).find((l) => re.test(normalizeText(l)));
+      return line ? fmtHora(line.replace(re, ' ')) : '';
+    }
+
+    function weekEventsOf(day, all) {
+      const out = [];
+      all.forEach((ev) => {
+        if (day < ev.startDate || day > ev.endDate) return;
+        const multi = !isSameDay(ev.startDate, ev.endDate);
+        if (!multi) { out.push({ ev, hora: fmtHora(ev.hora) }); return; }
+        const dates = programDates(ev);
+        if (dates) {
+          if (dates.some((d) => isSameDay(d, day))) out.push({ ev, hora: horaFromProgram(ev, day) || fmtHora(ev.hora) });
+          return;
+        }
+        // sin fechas reconocibles en la programación: solo se cuenta el primer día
+        if (isSameDay(ev.startDate, day)) out.push({ ev, hora: fmtHora(ev.hora) });
+      });
+      return out.sort((a, b) => parseTimeMinutes(a.hora) - parseTimeMinutes(b.hora));
+    }
+
+    function weekDays(offset) {
+      const base = startOfToday();
+      const monday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay() + 6) % 7) + 7 * offset);
+      const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+      const all = lastParse ? lastParse.infos.map((i) => i.ev).filter(Boolean) : [];
+      const days = [];
+      for (let i = 0; i < 7; i++) {
+        const date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        const items = weekEventsOf(date, all);
+        if (items.length) days.push({ date, items });
+      }
+      return { monday, sunday, days, range: formatDateLabel({ startDate: monday, endDate: sunday }) };
+    }
+
+    // Reparte los días en diapositivas sin partir un día salvo que no quepa en una sola
+    function packSlides(days) {
+      const cap = LIST_BOTTOM - LIST_TOP;
+      const maxRows = Math.floor((cap - 30 + 8) / 56);
+      const slides = [];
+      let cur = [];
+      let used = 0;
+      days.forEach((day) => {
+        let items = day.items.slice();
+        while (items.length) {
+          const n = Math.min(items.length, maxRows);
+          let h = rowsHeight(n) + 30 + (cur.length ? 3 : 0);
+          if (cur.length && used + h > cap) { slides.push(cur); cur = []; used = 0; h = rowsHeight(n) + 30; }
+          cur.push({ date: day.date, items: items.slice(0, n) });
+          used += h;
+          items = items.slice(n);
+          if (items.length) { slides.push(cur); cur = []; used = 0; }
+        }
+      });
+      if (cur.length) slides.push(cur);
+      return slides;
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = src; });
+    }
+    function roundRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    }
+    function fitText(ctx, text, maxW) {
+      if (ctx.measureText(text).width <= maxW) return text;
+      let t = text;
+      while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+      return t.trimEnd() + '…';
+    }
+
+    function drawWeekSlide(slide, index, total, range, assets) {
+      const canvas = document.createElement('canvas');
+      canvas.width = WEEK_W; canvas.height = WEEK_H;
+      const ctx = canvas.getContext('2d');
+      const FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
+      const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, WEEK_W, WEEK_H);
+
+      // Cabecera: foto con velo azul, escudo a la izquierda y título en blanco
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, WEEK_W, HERO_H); ctx.clip();
+      const k = Math.max(WEEK_W / assets.photo.width, HERO_H / assets.photo.height);
+      ctx.drawImage(assets.photo, (WEEK_W - assets.photo.width * k) / 2, (HERO_H - assets.photo.height * k) / 2, assets.photo.width * k, assets.photo.height * k);
+      const veil = ctx.createLinearGradient(0, 0, 0, HERO_H); veil.addColorStop(0, 'rgba(10,28,48,.60)'); veil.addColorStop(1, 'rgba(10,28,48,.66)');
+      ctx.fillStyle = veil; ctx.fillRect(0, 0, WEEK_W, HERO_H); ctx.restore();
+
+      const logo = 168, lx = WEEK_MARGIN, ly = (HERO_H - logo) / 2;
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.30)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+      ctx.beginPath(); ctx.arc(lx + logo / 2, ly + logo / 2, logo / 2, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.arc(lx + logo / 2, ly + logo / 2, logo / 2, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(assets.escudo, lx, ly, logo, logo); ctx.restore();
+
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
+      ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+      const tx = lx + logo + 38;
+      ctx.font = `800 60px ${FONT}`; ctx.fillText('Agenda de la semana', tx, 74);
+      ctx.font = `600 34px ${FONT}`;
+      let r2 = range; const maxRange = WEEK_W - tx - WEEK_MARGIN;
+      if (ctx.measureText(r2).width > maxRange) ctx.font = `600 30px ${FONT}`;
+      ctx.fillText(r2, tx, 152);
+      ctx.restore();
+
+      if (total > 1) {
+        const label = `${index + 1}/${total}`;
+        ctx.font = `800 30px ${FONT}`; const w = ctx.measureText(label).width + 40;
+        ctx.fillStyle = '#fff'; roundRectPath(ctx, WEEK_W - WEEK_MARGIN - w, 30, w, 48, 24); ctx.fill();
+        ctx.fillStyle = '#0f2942'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(label, WEEK_W - WEEK_MARGIN - w / 2, 55);
+      }
+
+      // Días y eventos (el número del día se alinea con las dos primeras filas, como los iconos de la app)
+      let y = LIST_TOP;
+      slide.forEach((block, bi) => {
+        const n = block.items.length;
+        if (bi > 0) {
+          ctx.save(); ctx.strokeStyle = '#cbd5e2'; ctx.lineWidth = 3; ctx.setLineDash([2, 7]); ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(WEEK_MARGIN, y + 1.5); ctx.lineTo(WEEK_W - WEEK_MARGIN, y + 1.5); ctx.stroke(); ctx.restore();
+          y += 3;
+        }
+        const top = y + 15;
+        const contentH = rowsHeight(n);
+        const tileTop = top + (n === 1 ? 0 : 6);
+        const rowsTop = top + (n === 1 ? 22 : 0);
+        const tileX = WEEK_MARGIN, tileW = 112, tileH = 92;
+
+        ctx.fillStyle = '#0f2942'; roundRectPath(ctx, tileX, tileTop, tileW, tileH, 20); ctx.fill();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,.85)';
+        ctx.font = `700 23px ${FONT}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+        ctx.fillText(WEEKDAY_ABBR[block.date.getDay()], tileX + tileW / 2 + 1, tileTop + 28);
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+        ctx.fillStyle = '#fff'; ctx.font = `800 46px ${FONT}`; ctx.fillText(String(block.date.getDate()), tileX + tileW / 2, tileTop + 62);
+
+        const ballX = tileX + tileW + 26, ball = 48, titleX = ballX + ball + 16;
+        block.items.forEach((it, ri) => {
+          const cy = rowsTop + ri * 56 + ball / 2;
+          ctx.beginPath(); ctx.arc(ballX + ball / 2, cy, ball / 2, 0, Math.PI * 2); ctx.fillStyle = emojiTint(it.ev.emoji) || '#eef2f7'; ctx.fill();
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#182230';
+          if (it.ev.emoji) { ctx.font = `26px ${EMOJI}`; ctx.fillText(it.ev.emoji, ballX + ball / 2, cy + 2); }
+          let timeW = 0;
+          ctx.textAlign = 'right'; ctx.font = `700 26px ${FONT}`; ctx.fillStyle = '#3d495c';
+          if (it.hora) { ctx.fillText(it.hora, WEEK_W - WEEK_MARGIN, cy + 1); timeW = ctx.measureText(it.hora).width + 24; }
+          ctx.textAlign = 'left'; ctx.font = `800 29px ${FONT}`; ctx.fillStyle = '#182230';
+          ctx.fillText(fitText(ctx, prettyTitle(it.ev.titulo), WEEK_W - WEEK_MARGIN - timeW - titleX), titleX, cy + 1);
+        });
+        y = top + contentH + 15;
+      });
+
+      // Pie: código QR y dirección
+      ctx.fillStyle = '#0f2942'; ctx.fillRect(0, WEEK_H - FOOT_H, WEEK_W, FOOT_H);
+      const qrBox = 150, qx = WEEK_MARGIN, qy = WEEK_H - FOOT_H + (FOOT_H - qrBox) / 2;
+      ctx.fillStyle = '#fff'; roundRectPath(ctx, qx, qy, qrBox, qrBox, 18); ctx.fill();
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(assets.qr, qx + 16, qy + 16, qrBox - 32, qrBox - 32); ctx.imageSmoothingEnabled = true;
+      const fx = qx + qrBox + 32;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#fff'; ctx.font = `800 37px ${FONT}`; ctx.fillText('Toda la agenda, siempre al día', fx, qy + 52);
+      ctx.fillStyle = '#8ec5ff'; ctx.font = `700 31px ${FONT}`; ctx.fillText(AGENDA_URL_SHORT, fx, qy + 96);
+      ctx.fillStyle = '#c9d6e6'; ctx.font = `500 26px ${FONT}`; ctx.fillText('Ayuntamiento de El Viso · Córdoba', fx, qy + 134);
+
+      return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    }
+
+    function weekCaption(week) {
+      const lines = ['📅 Agenda de la semana en El Viso', week.range, ''];
+      week.days.forEach((d) => {
+        lines.push(`${DAYS_FULL[d.date.getDay()]} ${d.date.getDate()}`);
+        d.items.forEach((it) => lines.push(`${it.ev.emoji ? it.ev.emoji + ' ' : ''}${prettyTitle(it.ev.titulo)}${it.hora ? ' · ' + it.hora : ''}`));
+        lines.push('');
+      });
+      lines.push('Todas las actividades, con sus horarios y lugares, en la agenda:', '👉 ' + AGENDA_URL);
+      return lines.join('\n');
+    }
+
+    let weekOffset = 0, weekBuildId = 0, weekState = null;
+
+    async function buildWeek() {
+      const panel = document.getElementById('weekPanel');
+      const id = ++weekBuildId;
+      const head = '<div class="review-bar"><h1>Agenda de la semana</h1><button type="button" class="review-btn" data-week-close>Cerrar</button></div>';
+      const tabs = `<div class="week-tabs"><button type="button" class="week-tab" data-week-offset="0" aria-pressed="${weekOffset === 0}">Esta semana</button><button type="button" class="week-tab" data-week-offset="1" aria-pressed="${weekOffset === 1}">Próxima semana</button></div>`;
+      if (!lastParse) { panel.innerHTML = `<div class="review-inner">${head}<p class="review-meta">Cargando los datos de la hoja…</p></div>`; return; }
+      const week = weekDays(weekOffset);
+      if (!week.days.length) {
+        panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">${escapeHtml(week.range)}</p><div class="review-ok">No hay actividades en esta semana.</div></div>`;
+        weekState = null; return;
+      }
+      panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">${escapeHtml(week.range)}<br>Preparando las imágenes…</p></div>`;
+      try {
+        await Promise.all(['800 60px', '600 34px', '700 26px', '500 26px'].map((f) => document.fonts.load(`${f} "Plus Jakarta Sans"`)));
+        const [photo, escudo, qr] = await Promise.all([loadImage('cabecera.jpg'), loadImage('escudo.png'), loadImage('qr-agenda.png')]);
+        const slides = packSlides(week.days);
+        const blobs = [];
+        for (let i = 0; i < slides.length; i++) blobs.push(await drawWeekSlide(slides[i], i, slides.length, week.range, { photo, escudo, qr }));
+        if (id !== weekBuildId) return; // se ha pedido otra semana mientras tanto
+        if (weekState) weekState.urls.forEach((u) => URL.revokeObjectURL(u));
+        const urls = blobs.map((b) => URL.createObjectURL(b));
+        const stamp = `${week.monday.getFullYear()}-${pad(week.monday.getMonth() + 1)}-${pad(week.monday.getDate())}`;
+        const files = blobs.map((b, i) => new File([b], `agenda-semana-${stamp}${blobs.length > 1 ? `_${i + 1}de${blobs.length}` : ''}.png`, { type: 'image/png' }));
+        weekState = { urls, files, caption: weekCaption(week) };
+        const canShare = !!(navigator.canShare && navigator.canShare({ files }));
+        panel.innerHTML = `<div class="review-inner">${head}${tabs}
+          <p class="review-meta">${escapeHtml(week.range)}<br>${blobs.length === 1 ? '1 imagen' : blobs.length + ' imágenes (carrusel)'} · ${week.days.reduce((n, d) => n + d.items.length, 0)} actividades</p>
+          ${urls.map((u, i) => `<figure class="week-slide"><img src="${u}" alt="Agenda de la semana, imagen ${i + 1} de ${urls.length}" /><div class="week-slide-bar"><span>${blobs.length > 1 ? `Imagen ${i + 1} de ${blobs.length}` : 'Imagen'}</span><a class="review-btn secondary" href="${u}" download="${files[i].name}">Descargar</a></div></figure>`).join('')}
+          <div class="review-actions">${canShare ? '<button type="button" class="review-btn" data-week-share>Compartir imágenes</button>' : ''}<button type="button" class="review-btn${canShare ? ' secondary' : ''}" data-week-copy>Copiar texto</button></div>
+        </div>`;
+      } catch (err) {
+        console.error(err);
+        panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">No se han podido preparar las imágenes. Recarga la página e inténtalo de nuevo.</p></div>`;
+      }
+    }
+
+    (function setupWeek() {
+      const panel = document.getElementById('weekPanel');
+      const open = () => { panel.hidden = false; panel.scrollTop = 0; document.body.style.overflow = 'hidden'; buildWeek(); };
+      const close = () => {
+        panel.hidden = true; document.body.style.overflow = '';
+        if (location.hash === '#semana') history.replaceState(null, '', location.pathname + location.search);
+      };
+      window.refreshWeekPanel = () => { if (!panel.hidden) buildWeek(); };
+      window.addEventListener('hashchange', () => { if (location.hash === '#semana') open(); else if (!panel.hidden) close(); });
+      panel.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-week-close]')) { close(); return; }
+        const tab = e.target.closest('[data-week-offset]');
+        if (tab) { weekOffset = Number(tab.getAttribute('data-week-offset')); buildWeek(); return; }
+        if (e.target.closest('[data-week-copy]') && weekState) {
+          showToast((await copyText(weekState.caption)) ? 'Texto copiado.' : 'No se ha podido copiar el texto.'); return;
+        }
+        if (e.target.closest('[data-week-share]') && weekState) {
+          try { await navigator.share({ files: weekState.files, text: weekState.caption }); }
+          catch (err) { if (!err || err.name !== 'AbortError') showToast('No se ha podido compartir. Usa «Descargar».'); }
+        }
+      });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
+      if (location.hash === '#semana') open();
     })();
 
     /* =========================================================

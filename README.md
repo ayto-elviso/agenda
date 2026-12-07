@@ -7,7 +7,7 @@ Aplicación web progresiva (PWA) estática en HTML, CSS y JavaScript puro, pensa
 | Archivo | Para qué sirve |
 |---|---|
 | `index.html` | La aplicación completa: diseño, lectura del Excel, avisos, calendario y compartir. |
-| `sw.js` | Service Worker (caché `agenda-el-viso-v7`). Red primero para la página, caché si no hay conexión. |
+| `sw.js` | Service Worker (caché `agenda-el-viso-v8`). Red primero para la página, caché si no hay conexión. |
 | `manifest.json` | Permite instalar la agenda como app en el móvil. |
 | `icon-192.png`, `icon-512.png` | Iconos redondos con fondo transparente (uso normal: ordenador, accesos directos). |
 | `icon-maskable-192.png`, `icon-maskable-512.png` | Iconos cuadrados a sangre con fondo blanco y el escudo centrado (zona segura del 80 %). Android los recorta en círculo; son los que se ven en el móvil. **No deben tener fondo transparente.** |
@@ -16,9 +16,10 @@ Aplicación web progresiva (PWA) estática en HTML, CSS y JavaScript puro, pensa
 | `escudo.png` | Escudo de la cabecera, ya centrado y con el tamaño correcto dentro del círculo. |
 | `logo.jpg` | Escudo original (ya no lo usa la web; se conserva como archivo de origen). |
 | `fonts/` | Tipografía Plus Jakarta Sans (licencia SIL OFL) alojada en el propio repositorio: sin depender de Google y con la agenda funcionando sin conexión. |
+| `qr-agenda.png` | Código QR con la dirección de la agenda, que se dibuja al pie de las imágenes de «Agenda de la semana». Si cambia la dirección, hay que regenerarlo. |
 | `.nojekyll` | Hace que GitHub Pages sirva los archivos tal cual, sin Jekyll. |
 
-> Cuando cambies `index.html` u otros archivos, sube también `sw.js` con el número de versión de la caché aumentado (`v7` → `v8`) para que los móviles reciban el cambio al instante.
+> Cuando cambies `index.html` u otros archivos, sube también `sw.js` con el número de versión de la caché aumentado (`v8` → `v9`) para que los móviles reciban el cambio al instante.
 
 ## Funciones
 
@@ -30,6 +31,7 @@ Aplicación web progresiva (PWA) estática en HTML, CSS y JavaScript puro, pensa
 - La ubicación de cada evento es un enlace que abre el mapa del móvil.
 - Si la agenda se queda abierta, al volver a ella se actualiza sola: recalcula las etiquetas al cambiar el día y vuelve a leer el Excel si han pasado más de 30 minutos.
 - **Página de revisión** (solo para quien mantiene la hoja): añade `#revisar` al final de la dirección (`…/agenda/#revisar`). Muestra qué filas ignora la app y por qué, cabeceras mal escritas, fechas o programaciones que no cuadran, horas sin formato, carteles no válidos, duplicados y otras notas. Incluye un botón «Copiar informe» para pasárselo a Gemini.
+- **Agenda de la semana** (para publicaciones en redes): añade `#semana` al final de la dirección (`…/agenda/#semana`). Genera imágenes de 1080×1350 con las actividades de la semana natural (de lunes a domingo), con selector «Esta semana / Próxima semana». Si hay muchas actividades, hace un carrusel de varias imágenes numeradas (1/2, 2/2…). Cada imagen lleva el QR y la dirección de la agenda. Botones: **Compartir imágenes** (menú del móvil, si el dispositivo lo permite), **Descargar** cada imagen y **Copiar texto** (pie de foto con las actividades y el enlace). Solo se incluyen los días con actividades conocidas: los eventos de varios días cuya programación no se reconoce aparecen únicamente en su primer día.
 - En eventos de varios días, si la programación incluye fechas del tipo «Jueves 3, a las 17:30h» o «viernes 25 de diciembre» y todas coinciden con el calendario, los avisos Hoy/Mañana/Esta semana se calculan con esas fechas reales. Si no se reconocen, se mantiene «En curso».
 - Enlaces pulsables en la descripción, el programa y la inscripción: direcciones web (con o sin `https://`), correos, teléfonos españoles de 9 dígitos (`tel:`) y números precedidos de la palabra «WhatsApp» (abren un chat de WhatsApp).
 - La bola del emoji puede tomar un tono suave según el color del emoji: se controla con `TINT_EMOJI_BALLS` al principio del script de `index.html` (activado; pon `false` para volver al gris).
