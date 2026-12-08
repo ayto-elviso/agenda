@@ -433,6 +433,9 @@
 
     /* ===== Agenda de la semana (solo con #semana en la dirección) ===== */
     .review-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+    .mgmt-nav { display: flex; gap: 6px; padding: 4px; margin-top: 14px; background: var(--navy); border-radius: 14px; }
+    .mgmt-nav > * { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 46px; border: 0; border-radius: 10px; background: transparent; color: #fff; font: 700 15px 'Plus Jakarta Sans', system-ui, sans-serif; text-decoration: none; }
+    .mgmt-nav [aria-current="page"] { background: #fff; color: var(--navy); }
     .week-tabs { display: flex; gap: 6px; padding: 4px; margin: 14px 0; background: #fff; border: 1px solid var(--border); border-radius: 14px; }
     .week-tab { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--navy); font: 700 15px 'Plus Jakarta Sans', system-ui, sans-serif; }
     .week-tab[aria-pressed="true"] { background: var(--navy); color: #fff; }
@@ -1822,11 +1825,26 @@
       return lines.join('\n');
     }
 
+    // Dirección /exec del editor (Apps Script). Pégala entre las comillas.
+    const EDITOR_URL = '';
+
+    function mgmtNav(active) {
+      const tab = (id, label) => `<a href="#${id}"${active === id ? ' aria-current="page"' : ''}>${label}</a>`;
+      const editor = EDITOR_URL
+        ? `<a href="${EDITOR_URL}" target="_blank" rel="noopener">Editor ↗</a>`
+        : '<button type="button" data-editor-pending>Editor ↗</button>';
+      return `<nav class="mgmt-nav" aria-label="Gestión">${tab('revisar', 'Revisar')}${tab('semana', 'Semana')}${editor}</nav>`;
+    }
+
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-editor-pending]')) showToast('Falta añadir la dirección del editor.');
+    });
+
     function renderReview() {
       const panel = document.getElementById('reviewPanel');
       const d = buildDiagnostics();
       const status = (document.getElementById('updateInfo') || {}).textContent || '';
-      const head = '<div class="review-bar"><h1>Revisión de datos</h1><button type="button" class="review-btn" data-review-close>Cerrar</button></div>';
+      const head = '<div class="review-bar"><h1>Revisión de datos</h1><button type="button" class="review-btn" data-review-close>Cerrar</button></div>' + mgmtNav('revisar');
       if (!d) { panel.innerHTML = `<div class="review-inner">${head}<p class="review-meta">Cargando los datos de la hoja…</p></div>`; return; }
       const count = (lvl) => d.items.filter((i) => i.level === lvl).length;
       const groups = ['error', 'warn', 'info'].map((lvl) => {
@@ -1847,13 +1865,14 @@
     (function setupReview() {
       const panel = document.getElementById('reviewPanel');
       const open = () => { renderReview(); panel.hidden = false; panel.scrollTop = 0; document.body.style.overflow = 'hidden'; };
+      const isReview = () => location.hash === '#revisar' || location.hash === '#gestion';
       const close = () => {
         panel.hidden = true;
-        document.body.style.overflow = '';
-        if (location.hash === '#revisar') history.replaceState(null, '', location.pathname + location.search);
+        if (document.getElementById('weekPanel').hidden) document.body.style.overflow = '';
+        if (isReview()) history.replaceState(null, '', location.pathname + location.search);
       };
       window.refreshReviewPanel = () => { if (!panel.hidden) renderReview(); };
-      window.addEventListener('hashchange', () => { if (location.hash === '#revisar') open(); else if (!panel.hidden) close(); });
+      window.addEventListener('hashchange', () => { if (isReview()) open(); else if (!panel.hidden) close(); });
       panel.addEventListener('click', async (e) => {
         if (e.target.closest('[data-review-close]')) { close(); return; }
         if (e.target.closest('[data-review-copy]')) {
@@ -1862,7 +1881,7 @@
         }
       });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
-      if (location.hash === '#revisar') open();
+      if (isReview()) open();
     })();
 
     /* =========================================================
@@ -2197,7 +2216,7 @@
     async function buildWeek() {
       const panel = document.getElementById('weekPanel');
       const id = ++weekBuildId;
-      const head = '<div class="review-bar"><h1>Agenda de la semana</h1><button type="button" class="review-btn" data-week-close>Cerrar</button></div>';
+      const head = '<div class="review-bar"><h1>Agenda de la semana</h1><button type="button" class="review-btn" data-week-close>Cerrar</button></div>' + mgmtNav('semana');
       const tabs = `<div class="week-tabs"><button type="button" class="week-tab" data-week-offset="0" aria-pressed="${weekOffset === 0}">Esta semana</button><button type="button" class="week-tab" data-week-offset="1" aria-pressed="${weekOffset === 1}">Próxima semana</button></div>`;
       if (!lastParse) { panel.innerHTML = `<div class="review-inner">${head}<p class="review-meta">Cargando los datos de la hoja…</p></div>`; return; }
       const week = weekDays(weekOffset);
@@ -2234,7 +2253,8 @@
       const panel = document.getElementById('weekPanel');
       const open = () => { panel.hidden = false; panel.scrollTop = 0; document.body.style.overflow = 'hidden'; buildWeek(); };
       const close = () => {
-        panel.hidden = true; document.body.style.overflow = '';
+        panel.hidden = true;
+        if (document.getElementById('reviewPanel').hidden) document.body.style.overflow = '';
         if (location.hash === '#semana') history.replaceState(null, '', location.pathname + location.search);
       };
       window.refreshWeekPanel = () => { if (!panel.hidden) buildWeek(); };
