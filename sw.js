@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agenda-el-viso-v16';
+const CACHE_NAME = 'agenda-el-viso-v17';
 const CORE_ASSETS = [
   './',
   './index.html',
