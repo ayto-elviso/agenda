@@ -2014,12 +2014,18 @@
       const events = [...new Set([...featured, ...days.flatMap((d) => d.items)].map((it) => it.ev))];
       const keep = (it) => isOn(it.ev);
       const name = MONTHS_LONG[monday.getMonth()];
+      // A medida: del primer al último evento marcado, sin salirse del periodo elegido
+      const chosen = special ? events.filter(isOn) : [];
+      const autoRange = chosen.length ? formatDateLabel({
+        startDate: new Date(Math.max(monday, Math.min(...chosen.map((ev) => ev.startDate)))),
+        endDate: new Date(Math.min(sunday, Math.max(...chosen.map((ev) => ev.endDate))))
+      }) : formatDateLabel({ startDate: monday, endDate: sunday });
       return {
-        monday, sunday, events,
+        monday, sunday, events, autoRange,
         days: days.map((d) => ({ date: d.date, items: d.items.filter(keep) })).filter((d) => d.items.length),
         featured: featured.filter(keep),
         title: special ? custom.title.trim() || 'AGENDA' : month ? 'AGENDA MENSUAL' : 'AGENDA SEMANAL',
-        range: special && custom.subtitle.trim() ? custom.subtitle.trim() : month ? `${name.charAt(0).toUpperCase() + name.slice(1)} ${monday.getFullYear()}` : formatDateLabel({ startDate: monday, endDate: sunday })
+        range: special && custom.subtitle.trim() ? custom.subtitle.trim() : month ? `${name.charAt(0).toUpperCase() + name.slice(1)} ${monday.getFullYear()}` : special ? autoRange : formatDateLabel({ startDate: monday, endDate: sunday })
       };
     }
 
@@ -2270,7 +2276,7 @@
       const week = weekDays(weekOffset);
       if (special) {
         const field = (id, label, type, hint) => `<label class="week-field">${label}<input type="${type}" data-custom="${id}" value="${escapeHtml(custom[id])}" placeholder="${escapeHtml(hint || '')}"></label>`;
-        tabs += `<div class="week-slide">${field('from', 'Desde', 'date')}${field('to', 'Hasta (máximo 62 días)', 'date')}${field('title', 'Título', 'text', 'AGENDA')}${field('subtitle', 'Subtítulo', 'text', week.range)}</div>`;
+        tabs += `<div class="week-slide">${field('from', 'Desde', 'date')}${field('to', 'Hasta (máximo 62 días)', 'date')}${field('title', 'Título', 'text', 'AGENDA')}${field('subtitle', 'Subtítulo', 'text', week.autoRange)}</div>`;
       }
       if (week.events.length) tabs += `<details class="week-slide"${special || (rebuild && wasOpen) ? ' open' : ''}><summary>Eventos incluidos: <span data-count>${week.events.filter(isOn).length}</span> de ${week.events.length}</summary>${special ? '<button type="button" class="review-btn secondary" data-all>Marcar o desmarcar todos</button>' : ''}${week.events.map((ev, i) => `<label class="week-check"><input type="checkbox" data-ev="${i}"${isOn(ev) ? ' checked' : ''}> ${escapeHtml(ev.emoji)} ${escapeHtml(prettyTitle(ev.titulo))}</label>`).join('')}</details>`;
       if (special) {
@@ -2328,6 +2334,8 @@
         panel.querySelectorAll('figure, .review-actions').forEach((el) => el.remove());
         const count = panel.querySelector('[data-count]');
         if (count) count.textContent = weekEvents.filter(isOn).length;
+        const sub = panel.querySelector('[data-custom="subtitle"]');
+        if (sub) sub.placeholder = weekDays(weekOffset).autoRange;
       };
       panel.addEventListener('input', (e) => {
         const id = e.target.getAttribute('data-custom');
