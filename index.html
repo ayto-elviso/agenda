@@ -439,6 +439,9 @@
     .week-tabs { display: flex; gap: 6px; padding: 4px; margin: 14px 0; background: #fff; border: 1px solid var(--border); border-radius: 14px; }
     .week-tab { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--navy); font: 700 15px 'Plus Jakarta Sans', system-ui, sans-serif; }
     .week-tab[aria-pressed="true"] { background: var(--navy); color: #fff; }
+    .week-slide summary { font-weight: 800; color: var(--navy); min-height: 32px; }
+    .week-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+    .week-check input { width: 22px; height: 22px; flex: none; }
     .week-slide { margin: 0 0 16px; padding: 10px; background: #fff; border: 1px solid var(--border); border-radius: 14px; }
     .week-slide img { display: block; width: 100%; height: auto; border-radius: 8px; }
     .week-slide-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
@@ -1827,7 +1830,7 @@
 
     function mgmtNav(active) {
       const tab = (id, label) => `<a href="#${id}"${active === id ? ' aria-current="page"' : ''}>${label}</a>`;
-      return `<nav class="mgmt-nav" aria-label="Gestión">${tab('revisar', 'Revisar')}${tab('semana', 'Semana')}<a href="editor.html">Editor</a></nav>`;
+      return `<nav class="mgmt-nav" aria-label="Gestión">${tab('revisar', 'Revisar')}${tab('semana', 'Resúmenes')}<a href="editor.html">Editor</a></nav>`;
     }
 
     function renderReview() {
@@ -1933,10 +1936,10 @@
 
     // Días de la semana (monday..sunday) en los que un evento de varios días está activo.
     // Con fechas reconocidas en la programación, solo esas fechas; si no, todos los días entre inicio y fin.
-    function weekActiveDays(ev, monday) {
+    function weekActiveDays(ev, monday, length) {
       const out = [];
       const dates = programDates(ev);
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < length; i++) {
         const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
         if (d < ev.startDate || d > ev.endDate) continue;
         if (dates && !dates.some((x) => isSameDay(x, d))) continue;
@@ -1955,10 +1958,23 @@
       return text.charAt(0).toUpperCase() + text.slice(1);
     }
 
+    function monthDaysLabel(days, length) {
+      if (days.length === length) return 'Todos los días';
+      const nums = days.map((d) => d.getDate());
+      if (nums[nums.length - 1] - nums[0] === nums.length - 1) return `Del ${nums[0]} al ${nums[nums.length - 1]}`;
+      if (nums.length > 6) return 'Varios días del mes';
+      return `Días ${nums.slice(0, -1).join(', ')} y ${nums[nums.length - 1]}`;
+    }
+
+    // Periodo mostrado: semana o mes, actual (0) o siguiente (1)
     function weekDays(offset) {
       const base = startOfToday();
-      const monday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay() + 6) % 7) + 7 * offset);
-      const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+      const month = periodMode === 'month';
+      const monday = month
+        ? new Date(base.getFullYear(), base.getMonth() + offset, 1)
+        : new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay() + 6) % 7) + 7 * offset);
+      const length = month ? new Date(monday.getFullYear(), monday.getMonth() + 1, 0).getDate() : 7;
+      const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + length - 1);
       const all = lastParse ? lastParse.infos.map((i) => i.ev).filter(Boolean) : [];
 
       // Eventos de 4 días o más dentro de la semana: van aparte, al principio
@@ -1966,9 +1982,9 @@
       const regular = [];
       all.forEach((ev) => {
         if (!isSameDay(ev.startDate, ev.endDate)) {
-          const active = weekActiveDays(ev, monday);
+          const active = weekActiveDays(ev, monday, length);
           if (active.length >= FEATURED_MIN_DAYS) {
-            featured.push({ ev, hora: programDates(ev) && !ev._pfromCol ? '' : fmtHora(ev.hora), label: activeDaysLabel(active), count: active.length });
+            featured.push({ ev, hora: programDates(ev) && !ev._pfromCol ? '' : fmtHora(ev.hora), label: month ? monthDaysLabel(active, length) : activeDaysLabel(active), count: active.length });
             return;
           }
         }
@@ -1977,12 +1993,22 @@
       featured.sort((a, b) => b.count - a.count || parseTimeMinutes(a.hora) - parseTimeMinutes(b.hora) || a.ev.startDate - b.ev.startDate);
 
       const days = [];
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < length; i++) {
         const date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
         const items = weekEventsOf(date, regular);
         if (items.length) days.push({ date, items });
       }
-      return { monday, sunday, days, featured, range: formatDateLabel({ startDate: monday, endDate: sunday }) };
+      // Lista para las casillas (todos los del periodo) y descarte de los desmarcados
+      const events = [...new Set([...featured, ...days.flatMap((d) => d.items)].map((it) => it.ev))];
+      const keep = (it) => !excluded.has(it.ev);
+      const name = MONTHS_LONG[monday.getMonth()];
+      return {
+        monday, sunday, events,
+        days: days.map((d) => ({ date: d.date, items: d.items.filter(keep) })).filter((d) => d.items.length),
+        featured: featured.filter(keep),
+        title: month ? 'AGENDA MENSUAL' : 'AGENDA SEMANAL',
+        range: month ? `${name.charAt(0).toUpperCase() + name.slice(1)} ${monday.getFullYear()}` : formatDateLabel({ startDate: monday, endDate: sunday })
+      };
     }
 
     let measureCtxCache = null;
@@ -2113,7 +2139,7 @@
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 3;
       ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
       const tx = lx + logo + 36;
-      ctx.font = `800 ${TITLE_SIZE}px ${FONT}`; ctx.fillText('AGENDA SEMANAL', tx, 134);
+      ctx.font = `800 ${TITLE_SIZE}px ${FONT}`; ctx.fillText(periodMode === 'month' ? 'AGENDA MENSUAL' : 'AGENDA SEMANAL', tx, 134);
       ctx.font = `600 ${SUBTITLE_SIZE}px ${FONT}`; ctx.fillText(range, tx, 182);
       ctx.restore();
 
@@ -2186,7 +2212,7 @@
     }
 
     function weekCaption(week) {
-      const lines = ['📅 Agenda semanal en El Viso', week.range, ''];
+      const lines = [periodMode === 'month' ? '📅 Agenda del mes en El Viso' : '📅 Agenda semanal en El Viso', week.range, ''];
       if (week.featured.length) {
         lines.push('Durante varios días');
         week.featured.forEach((it) => lines.push(`${it.ev.emoji ? it.ev.emoji + ' ' : ''}${prettyTitle(it.ev.titulo)} · ${it.label.charAt(0).toLowerCase() + it.label.slice(1)}${it.hora ? ' · ' + it.hora : ''}`));
@@ -2202,19 +2228,27 @@
     }
 
     let weekOffset = 0, weekBuildId = 0, weekState = null;
+    let periodMode = 'week', weekEvents = [];
+    const excluded = new Set(); // casillas desmarcadas: solo para la imagen actual, no se guarda
 
-    async function buildWeek() {
+    async function buildWeek(rebuild) {
       const panel = document.getElementById('weekPanel');
       const id = ++weekBuildId;
-      const head = '<div class="review-bar"><h1>Agenda de la semana</h1><button type="button" class="review-btn" data-week-close>Cerrar</button></div>' + mgmtNav('semana');
-      const tabs = `<div class="week-tabs"><button type="button" class="week-tab" data-week-offset="0" aria-pressed="${weekOffset === 0}">Esta semana</button><button type="button" class="week-tab" data-week-offset="1" aria-pressed="${weekOffset === 1}">Próxima semana</button></div>`;
+      const head = '<div class="review-bar"><h1>Resúmenes</h1><button type="button" class="review-btn" data-week-close>Cerrar</button></div>' + mgmtNav('semana');
+      const btn = (attr, value, label, on) => `<button type="button" class="week-tab" ${attr}="${value}" aria-pressed="${on}">${label}</button>`;
+      let tabs = `<div class="week-tabs">${btn('data-mode', 'week', 'Semana', periodMode === 'week')}${btn('data-mode', 'month', 'Mes', periodMode === 'month')}</div><div class="week-tabs">${btn('data-week-offset', 0, 'Actual', weekOffset === 0)}${btn('data-week-offset', 1, 'Siguiente', weekOffset === 1)}</div>`;
+      const wasOpen = !!(panel.querySelector('details') || {}).open;
+      const top = panel.scrollTop;
       if (!lastParse) { panel.innerHTML = `<div class="review-inner">${head}<p class="review-meta">Cargando los datos de la hoja…</p></div>`; return; }
       const week = weekDays(weekOffset);
+      if (week.events.length) tabs += `<details class="week-slide"${rebuild && wasOpen ? ' open' : ''}><summary>Eventos incluidos: ${week.events.filter((ev) => !excluded.has(ev)).length} de ${week.events.length}</summary>${week.events.map((ev, i) => `<label class="week-check"><input type="checkbox" data-ev="${i}"${excluded.has(ev) ? '' : ' checked'}> ${escapeHtml(ev.emoji)} ${escapeHtml(prettyTitle(ev.titulo))}</label>`).join('')}</details>`;
       if (!week.days.length && !week.featured.length) {
-        panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">${escapeHtml(week.range)}</p><div class="review-ok">No hay actividades en esta semana.</div></div>`;
-        weekState = null; return;
+        panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">${escapeHtml(week.range)}</p><div class="review-ok">No hay actividades que mostrar.</div></div>`;
+        weekState = null; weekEvents = week.events; return;
       }
-      panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">${escapeHtml(week.range)}<br>Preparando las imágenes…</p></div>`;
+      weekEvents = week.events;
+      weekState = null;
+      if (!rebuild) panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">${escapeHtml(week.range)}<br>Preparando las imágenes…</p></div>`;
       try {
         await Promise.all(['800 80px', '800 33px', '700 29px', '700 26px', '600 30px'].map((f) => document.fonts.load(`${f} "Plus Jakarta Sans"`)));
         const [photo, escudo] = await Promise.all([loadImage('cabecera.jpg'), loadImage('escudo.png')]);
@@ -2225,14 +2259,15 @@
         if (weekState) weekState.urls.forEach((u) => URL.revokeObjectURL(u));
         const urls = blobs.map((b) => URL.createObjectURL(b));
         const stamp = `${week.monday.getFullYear()}-${pad(week.monday.getMonth() + 1)}-${pad(week.monday.getDate())}`;
-        const files = blobs.map((b, i) => new File([b], `agenda-semana-${stamp}${blobs.length > 1 ? `_${i + 1}de${blobs.length}` : ''}.png`, { type: 'image/png' }));
+        const files = blobs.map((b, i) => new File([b], `agenda-${periodMode === 'month' ? 'mes' : 'semana'}-${stamp}${blobs.length > 1 ? `_${i + 1}de${blobs.length}` : ''}.png`, { type: 'image/png' }));
         weekState = { urls, files, caption: weekCaption(week) };
         const canShare = !!(navigator.canShare && navigator.canShare({ files }));
         panel.innerHTML = `<div class="review-inner">${head}${tabs}
           <p class="review-meta">${escapeHtml(week.range)}<br>${blobs.length === 1 ? '1 imagen' : blobs.length + ' imágenes (carrusel)'} · ${week.days.reduce((n, d) => n + d.items.length, week.featured.length)} actividades</p>
-          ${urls.map((u, i) => `<figure class="week-slide"><img src="${u}" alt="Agenda de la semana, imagen ${i + 1} de ${urls.length}" /><div class="week-slide-bar"><span>${blobs.length > 1 ? `Imagen ${i + 1} de ${blobs.length}` : 'Imagen'}</span><a class="review-btn secondary" href="${u}" download="${files[i].name}">Descargar</a></div></figure>`).join('')}
+          ${urls.map((u, i) => `<figure class="week-slide"><img src="${u}" alt="Resumen de la agenda, imagen ${i + 1} de ${urls.length}" /><div class="week-slide-bar"><span>${blobs.length > 1 ? `Imagen ${i + 1} de ${blobs.length}` : 'Imagen'}</span><a class="review-btn secondary" href="${u}" download="${files[i].name}">Descargar</a></div></figure>`).join('')}
           <div class="review-actions">${canShare ? '<button type="button" class="review-btn" data-week-share>Compartir imágenes</button>' : ''}<button type="button" class="review-btn${canShare ? ' secondary' : ''}" data-week-copy>Copiar texto</button></div>
         </div>`;
+        if (rebuild) panel.scrollTop = top;
       } catch (err) {
         console.error(err);
         panel.innerHTML = `<div class="review-inner">${head}${tabs}<p class="review-meta">No se han podido preparar las imágenes. Recarga la página e inténtalo de nuevo.</p></div>`;
@@ -2241,18 +2276,27 @@
 
     (function setupWeek() {
       const panel = document.getElementById('weekPanel');
-      const open = () => { panel.hidden = false; panel.scrollTop = 0; document.body.style.overflow = 'hidden'; buildWeek(); };
+      const open = () => { panel.hidden = false; panel.scrollTop = 0; document.body.style.overflow = 'hidden'; excluded.clear(); buildWeek(); };
       const close = () => {
         panel.hidden = true;
         if (document.getElementById('reviewPanel').hidden) document.body.style.overflow = '';
         if (location.hash === '#semana') history.replaceState(null, '', location.pathname + location.search);
       };
-      window.refreshWeekPanel = () => { if (!panel.hidden) buildWeek(); };
+      window.refreshWeekPanel = () => { if (!panel.hidden) { excluded.clear(); buildWeek(); } };
+      panel.addEventListener('change', (e) => {
+        const box = e.target.closest('[data-ev]');
+        if (!box) return;
+        const ev = weekEvents[Number(box.getAttribute('data-ev'))];
+        if (box.checked) excluded.delete(ev); else excluded.add(ev);
+        buildWeek(true);
+      });
       window.addEventListener('hashchange', () => { if (location.hash === '#semana') open(); else if (!panel.hidden) close(); });
       panel.addEventListener('click', async (e) => {
         if (e.target.closest('[data-week-close]')) { close(); return; }
         const tab = e.target.closest('[data-week-offset]');
-        if (tab) { weekOffset = Number(tab.getAttribute('data-week-offset')); buildWeek(); return; }
+        if (tab) { weekOffset = Number(tab.getAttribute('data-week-offset')); excluded.clear(); buildWeek(); return; }
+        const mode = e.target.closest('[data-mode]');
+        if (mode) { periodMode = mode.getAttribute('data-mode'); excluded.clear(); buildWeek(); return; }
         if (e.target.closest('[data-week-copy]') && weekState) {
           showToast((await copyText(weekState.caption)) ? 'Texto copiado.' : 'No se ha podido copiar el texto.'); return;
         }
