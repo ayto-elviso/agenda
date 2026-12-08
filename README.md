@@ -37,7 +37,8 @@ Aplicación web progresiva (PWA) estática en HTML, CSS y JavaScript puro, pensa
   - Bajo el título, en pequeño, aparece el lugar del evento (columna `Lugar`). Se desactiva con `SHOW_LOCATION = false` en `index.html`.
   - Si hay muchas actividades, hace un carrusel de varias imágenes sin partir un día entre dos imágenes (salvo que no quepa en una sola). El contador (1/3, 2/3…) está en la barra inferior, junto a la dirección de la agenda, que va bajo la frase «La agenda de El Viso siempre al día:».
   - Botones: **Compartir imágenes** (menú del móvil, si el dispositivo lo permite), **Descargar** cada imagen y **Copiar texto** (pie de foto con las actividades y el enlace). Los eventos de 2 o 3 días cuya programación no se reconoce aparecen únicamente en su primer día.
-- En eventos de varios días, si la programación incluye fechas del tipo «Jueves 3, a las 17:30h» o «viernes 25 de diciembre» y todas coinciden con el calendario, los avisos Hoy/Mañana/Esta semana se calculan con esas fechas reales. Si no se reconocen, se mantiene «En curso».
+- En eventos de varios días, la columna **`Dias_Actividad`** indica en qué días ocurre realmente la actividad. Con ella, los avisos Hoy/Mañana/Esta semana, «La agenda de hoy» y las imágenes de la semana usan esos días reales (ver más abajo). Si la columna está vacía, la app intenta deducir los días de fechas escritas en la programación («Jueves 3, a las 17:30h», «viernes 25 de diciembre»); si no las reconoce, el evento lleva «En curso».
+- **Lugares que Google Maps conoce con otro nombre:** en la hoja se escribe siempre el nombre oficial (`Plaza de la Constitución`), pero el botón del mapa y el calendario usan el nombre que reconoce Google Maps, definido en la tabla `MAPS_ALIASES` de `index.html` (por ahora, `Plaza de la Constitución` → `Pl. Constitución, El Viso, Córdoba`). Si otro lugar no se encuentra en Maps, se añade una línea a esa tabla con el nombre tal como sale en Google Maps (o con coordenadas). No hay que cambiar nada en la hoja.
 - Enlaces pulsables en la descripción, el programa y la inscripción: direcciones web (con o sin `https://`), correos, teléfonos españoles de 9 dígitos (`tel:`) y números precedidos de la palabra «WhatsApp» (abren un chat de WhatsApp).
 - La bola del emoji puede tomar un tono suave según el color del emoji: se controla con `TINT_EMOJI_BALLS` al principio del script de `index.html` (activado; pon `false` para volver al gris).
 - Botón **Ver cartel** (si el evento tiene cartel) que lo abre a pantalla completa.
@@ -62,6 +63,27 @@ La web lee la pestaña `Eventos` (la hoja debe estar compartida como «cualquier
 | `Inscripcion` | Instrucciones o enlace (opcional) | `En el Ayuntamiento hasta el 2 de diciembre` |
 | `Descripcion` | Resumen breve. Se muestra dividido en párrafos: uno por frase y uno por cada salto de línea | `Inauguración del Belén y encendido oficial.` |
 | `Cartel` | Enlace al cartel del evento (opcional). Aparece el botón «Ver cartel» | `https://drive.google.com/file/d/…/view` |
+| `Dias_Actividad` | Días en que ocurre la actividad, solo para eventos de varios días (opcional). Si se rellena, manda sobre la programación. Ver «Días de actividad» más abajo | `lunes a viernes` · `3, 4 y 5` · `del 28 de diciembre al 2 de enero` |
+
+### Días de actividad (`Dias_Actividad`)
+
+Para un evento de varios días que **no** ocurre todos los días entre `Fecha_Inicio` y `Fecha_Fin`, escribe en esta columna los días reales. Así la agenda lo marca como «Hoy» solo cuando toca, y la agenda semanal lo coloca en sus días. La programación (`Programa`) queda libre para explicar las actividades con claridad: si `Dias_Actividad` tiene contenido, la app ya no intenta leer fechas dentro de `Programa`.
+
+Se pueden mezclar varios formatos separados por comas o «y»:
+
+| Se escribe | Significa |
+|---|---|
+| `3, 4 y 5` | los días 3, 4 y 5 (el mes sale de las fechas del evento) |
+| `del 3 al 5` · `3-5` | del 3 al 5, ambos incluidos |
+| `28 de diciembre` · `2 de enero` | día con mes (si el evento abarca dos meses y el número se repite, escribe el mes) |
+| `del 28 de diciembre al 2 de enero` | tramo entre dos meses |
+| `jueves 3` · `viernes 25 de diciembre` | día con su día de la semana (la app comprueba que coinciden) |
+| `lunes a viernes` · `de martes a jueves` | tramo de días de la semana, en todas las semanas del evento |
+| `lunes y miércoles` · `sábados y domingos` · `fines de semana` | esos días de la semana, en todas las semanas del evento |
+| `todos los días` | todos los días entre inicio y fin |
+| `2026-12-04` · `4/12` | fecha completa o día/mes |
+
+Reglas: todos los días deben caer dentro de `Fecha_Inicio`–`Fecha_Fin`; conviene que `Fecha_Inicio` y `Fecha_Fin` coincidan con el primer y el último día de la lista (la página `#revisar` avisa si no). Si algo no se entiende o no cuadra, `#revisar` lo marca en rojo y, mientras haya un fallo, la columna no se usa (el evento sale como «En curso»). Si el evento ocurre todos los días y quieres que salga «En curso» en vez de «Hoy», deja la columna vacía. La hora de la columna `Hora` es la misma para todos los días indicados.
 
 ### Carteles
 

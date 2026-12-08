@@ -726,12 +726,98 @@
       return `Del ${wd(s)} ${s.getDate()} de ${MONTHS_LONG[s.getMonth()]} al ${wd(e)} ${e.getDate()} de ${MONTHS_LONG[e.getMonth()]}`;
     }
 
-    // Fechas reales de un evento de varios días, leídas de su programación ("Jueves 3, a las 17:30h",
+    // Fechas reales de un evento de varios días: de la columna «Dias_Actividad» o, si está vacía, leídas de su programación ("Jueves 3, a las 17:30h",
     // "viernes 25 de diciembre"…). Solo se aceptan si TODAS coinciden con el calendario (el día de la
     // semana y el número encajan dentro de las fechas del evento). Si no, devuelve null.
     const WEEKDAY_INDEX = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+    // Días de actividad escritos en la columna «Dias_Actividad». Formatos que entiende (separados por comas o «y»):
+    //   «3, 4 y 5» · «del 3 al 5» · «28 de diciembre» · «del 28 de diciembre al 2 de enero» · «jueves 3»
+    //   «lunes a viernes» · «sábados y domingos» · «fines de semana» · «todos los días» · «2026-12-04» · «4/12»
+    // Todos los días deben caer dentro de Fecha_Inicio..Fecha_Fin. Si algo no se entiende o no cuadra, se anota en
+    // ev._dinvalid y la columna no se usa. Devuelve undefined si la columna está vacía.
+    const MONTH_INDEX = {};
+    MONTHS_LONG.forEach((m, i) => { MONTH_INDEX[m] = i; MONTH_INDEX[m.slice(0, 3)] = i; });
+    MONTH_INDEX.sept = 8;
+    const MON_RE = '(?:' + MONTHS_LONG.join('|') + '|sept|' + MONTHS_LONG.map((m) => m.slice(0, 3)).join('|') + ')\\.?';
+    const WD_RE = '(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)s?';
+    const wdIndex = (w) => (WEEKDAY_INDEX[w] !== undefined ? WEEKDAY_INDEX[w] : WEEKDAY_INDEX[w.slice(0, -1)]);
+    function parseActivityDays(ev) {
+      const raw = String(ev.dias || '').trim();
+      if (!raw) return undefined;
+      const text = normalizeText(raw)
+        .replace(/date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)/g, (_, y, m, d) => `${y}-${Number(m) + 1}-${d}`)
+        .replace(/[–—]/g, '-').replace(/\s+/g, ' ');
+      const range = [];
+      for (let d = new Date(ev.startDate); d <= ev.endDate && range.length < 400; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) range.push(d);
+      const found = new Map();
+      const invalid = [];
+      const add = (d) => found.set(d.getTime(), d);
+      const mon = (x) => (x ? MONTH_INDEX[x.replace(/\.$/, '')] : null);
+      const dayAfter = (n, month, from) => range.find((d) => d >= from && d.getDate() === n && (month === null || d.getMonth() === month));
+      const dayRe = (n, month) => `${n}${month !== null ? ' de ' + MONTHS_LONG[month] : ''}`;
+
+      text.split(/\s*(?:[;,\n]|\sy\s|\se\s)\s*/).map((t) => t.trim()).filter(Boolean).forEach((seg) => {
+        let m;
+        const bad = (reason) => invalid.push({ text: seg, reason });
+        if ((m = seg.match(/^(?:todos los dias|todos|diario|cada dia|toda la semana)$/))) { range.forEach(add); return; }
+        if ((m = seg.match(/^(?:los |todos los )?fines? de semana$/))) { range.filter((d) => d.getDay() === 0 || d.getDay() === 6).forEach(add); return; }
+        if ((m = seg.match(new RegExp(`^(?:de |del |los |las )?(${WD_RE}) ?(?:a|al|hasta|-) ?(${WD_RE})$`)))) {
+          const a = wdIndex(m[1]), b = wdIndex(m[2]);
+          const span = (b - a + 7) % 7;
+          const got = range.filter((d) => (d.getDay() - a + 7) % 7 <= span);
+          if (!got.length) bad('ningún día de ese tramo cae dentro de las fechas del evento'); else got.forEach(add);
+          return;
+        }
+        if ((m = seg.match(new RegExp(`^(${WD_RE}) (\\d{1,2})(?: de (${MON_RE}))?$`)))) {
+          const n = Number(m[2]), month = mon(m[3]);
+          const d = dayAfter(n, month, range[0]);
+          if (!d) bad(`no hay ningún día ${dayRe(n, month)} dentro de las fechas del evento`);
+          else if (d.getDay() !== wdIndex(m[1])) bad(`el ${d.getDate()} de ${MONTHS_LONG[d.getMonth()]} es ${DAYS_FULL[d.getDay()].toLowerCase()}`);
+          else add(d);
+          return;
+        }
+        if ((m = seg.match(new RegExp(`^(?:los |las |cada )?(${WD_RE})$`)))) {
+          const got = range.filter((d) => d.getDay() === wdIndex(m[1]));
+          if (!got.length) bad('ese día de la semana no cae dentro de las fechas del evento'); else got.forEach(add);
+          return;
+        }
+        if ((m = seg.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)) || (m = seg.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/))) {
+          const iso = m[0].includes('-');
+          const y = iso ? Number(m[1]) : (m[3] ? Number(m[3]) + (m[3].length === 2 ? 2000 : 0) : null);
+          const mo = (iso ? Number(m[2]) : Number(m[2])) - 1, dd = iso ? Number(m[3]) : Number(m[1]);
+          const d = range.find((x) => x.getDate() === dd && x.getMonth() === mo && (y === null || x.getFullYear() === y));
+          if (!d) bad('esa fecha está fuera de las fechas del evento'); else add(d);
+          return;
+        }
+        if ((m = seg.match(new RegExp(`^(?:del |desde el |desde |el )?(\\d{1,2})(?: de (${MON_RE}))? ?(?:a|al|hasta|-) ?(?:el )?(\\d{1,2})(?: de (${MON_RE}))?$`)))) {
+          const a = Number(m[1]), b = Number(m[3]), ma = mon(m[2]), mb = mon(m[4]);
+          const start = dayAfter(a, ma, range[0]);
+          const end = start ? dayAfter(b, mb !== null ? mb : null, start) : null;
+          if (!start) bad(`no hay ningún día ${dayRe(a, ma)} dentro de las fechas del evento`);
+          else if (!end) bad(`no hay ningún día ${dayRe(b, mb)} dentro de las fechas del evento después del ${a}`);
+          else range.filter((d) => d >= start && d <= end).forEach(add);
+          return;
+        }
+        if ((m = seg.match(new RegExp(`^(?:el )?(\\d{1,2})(?: de (${MON_RE}))?$`)))) {
+          const n = Number(m[1]), month = mon(m[2]);
+          const got = range.filter((d) => d.getDate() === n && (month === null || d.getMonth() === month));
+          if (!got.length) bad(`no hay ningún día ${dayRe(n, month)} dentro de las fechas del evento`); else got.forEach(add);
+          return;
+        }
+        bad('no se entiende');
+      });
+      ev._dinvalid = invalid;
+      return invalid.length || !found.size ? null : Array.from(found.values()).sort((x, y) => x - y);
+    }
+
     function programDates(ev) {
       if (ev._pdates !== undefined) return ev._pdates;
+      // Si la columna «Dias_Actividad» tiene contenido, manda ella (y la programación ya no se interpreta)
+      if (String(ev.dias || '').trim()) {
+        ev._pdates = parseActivityDays(ev);
+        ev._pany = true; ev._pfromCol = true;
+        return ev._pdates;
+      }
       let result = null;
       const invalid = [];
       const text = normalizeText(ev.programa);
@@ -836,8 +922,18 @@
       return parts.join('\n\n');
     }
 
+    // Lugares que Google Maps conoce con otro nombre. En la hoja se escribe el nombre oficial (clave, sin tildes
+    // ni mayúsculas) y para el mapa y el calendario se usa el texto de la derecha. Para añadir uno nuevo, copia
+    // una línea. El texto puede ser una dirección tal como sale en Google Maps o unas coordenadas («38.50,-4.72»).
+    const MAPS_ALIASES = {
+      'plaza de la constitucion': 'Pl. Constitución, El Viso, Córdoba'
+    };
+
     function buildLocation(ev) {
       if (!ev.lugar) return 'El Viso, Córdoba';
+      const norm = normalizeText(ev.lugar);
+      const alias = Object.keys(MAPS_ALIASES).find((k) => norm.includes(k));
+      if (alias) return MAPS_ALIASES[alias];
       return /el viso/i.test(ev.lugar) ? `${ev.lugar}, Córdoba` : `${ev.lugar}, El Viso (Córdoba)`;
     }
 
@@ -1513,6 +1609,7 @@
           hora: obj.Hora || '',
           lugar: obj.Lugar || '',
           programa: obj.Programa || '',
+          dias: obj.Dias_Actividad || '',
           inscripcion: obj.Inscripcion || '',
           descripcion: obj.Descripcion || '',
           cartel: obj.Cartel || ''
@@ -1629,7 +1726,7 @@
     /* =========================================================
        REVISIÓN DE DATOS (se abre con #revisar al final de la dirección)
        ========================================================= */
-    const EXPECTED_COLS = ['Emoji', 'Titulo', 'Fecha_Inicio', 'Fecha_Fin', 'Hora', 'Lugar', 'Programa', 'Inscripcion', 'Descripcion', 'Cartel'];
+    const EXPECTED_COLS = ['Emoji', 'Titulo', 'Fecha_Inicio', 'Fecha_Fin', 'Hora', 'Lugar', 'Programa', 'Inscripcion', 'Descripcion', 'Cartel', 'Dias_Actividad'];
     const colKey = (c) => normalizeText(c).replace(/[^a-z]/g, '');
     const LEVEL_LABEL = { error: 'Corregir', warn: 'Revisar', info: 'Nota' };
 
@@ -1642,8 +1739,8 @@
       // Cabeceras
       EXPECTED_COLS.forEach((name) => {
         if (cols.includes(name) || cols.some((c) => c && colKey(c) === colKey(name))) return;
-        const level = name === 'Titulo' || name === 'Fecha_Inicio' ? 'error' : name === 'Cartel' ? 'info' : 'warn';
-        add(level, 0, 'Cabeceras', `Falta la columna «${name}»${name === 'Cartel' ? ' (opcional)' : ''}.`);
+        const level = name === 'Titulo' || name === 'Fecha_Inicio' ? 'error' : name === 'Cartel' || name === 'Dias_Actividad' ? 'info' : 'warn';
+        add(level, 0, 'Cabeceras', `Falta la columna «${name}»${name === 'Cartel' || name === 'Dias_Actividad' ? ' (opcional)' : ''}.`);
       });
       cols.forEach((c) => {
         if (!c || c === 'Tipo' || EXPECTED_COLS.includes(c)) return;
@@ -1695,10 +1792,21 @@
         if (/^inscripci[oó]n\s*:/i.test(ev.inscripcion)) add('warn', info.row, title, 'La inscripción empieza por «Inscripción:», que la app ya añade sola: se vería repetido.');
         if (ev.cartel && !resolvePoster(ev.cartel)) add('warn', info.row, title, `El cartel «${ev.cartel}» no es un enlace válido: no aparecerá el botón.`);
 
-        programDates(ev);
+        const dates = programDates(ev);
+        if (ev._pfromCol) {
+          (ev._dinvalid || []).forEach((bad) => add('error', info.row, title, `En Dias_Actividad, «${bad.text}» no cuadra: ${bad.reason}. Mientras haya un fallo, esa columna no se usa y el evento sale como «En curso».`));
+          if (dates) {
+            const fmt = (d) => `${DAYS_FULL[d.getDay()].toLowerCase()} ${d.getDate()} de ${MONTHS_LONG[d.getMonth()]}`;
+            const first = dates[0], last = dates[dates.length - 1];
+            if (!isSameDay(first, ev.startDate)) add('warn', info.row, title, `Fecha_Inicio (${fmt(ev.startDate)}) no coincide con el primer día de Dias_Actividad (${fmt(first)}). Conviene que sean el mismo día.`);
+            if (!isSameDay(last, ev.endDate)) add('warn', info.row, title, `Fecha_Fin (${fmt(ev.endDate)}) no coincide con el último día de Dias_Actividad (${fmt(last)}). Conviene que sean el mismo día.`);
+          }
+          if (!multi) add('info', info.row, title, 'Evento de un solo día: no hace falta rellenar Dias_Actividad.');
+          return;
+        }
         (ev._pinvalid || []).forEach((bad) => add('warn', info.row, title, `En la programación, «${bad.text}» no cuadra: ${bad.reason}. Mientras haya un fallo, no se usan las fechas de la programación y sale «En curso».`));
-        if (multi && ev.programa && !ev._pany) add('info', info.row, title, 'Evento de varios días sin fechas reconocibles en la programación: llevará la etiqueta «En curso» y no saldrá en «La agenda de hoy» (salvo el primer día).');
-        if (multi && !ev.programa) add('info', info.row, title, 'Evento de varios días sin programación: llevará la etiqueta «En curso».');
+        if (multi && ev._pany) add('info', info.row, title, 'Los días de actividad se deducen del texto de la programación: es más seguro indicarlos en la columna Dias_Actividad.');
+        else if (multi) add('info', info.row, title, 'Evento de varios días sin Dias_Actividad: llevará la etiqueta «En curso» y no saldrá en «La agenda de hoy» (salvo el primer día). Si solo ocurre algunos días, indícalos en Dias_Actividad.');
       });
 
       const order = { error: 0, warn: 1, info: 2 };
@@ -1851,7 +1959,7 @@
         if (!isSameDay(ev.startDate, ev.endDate)) {
           const active = weekActiveDays(ev, monday);
           if (active.length >= FEATURED_MIN_DAYS) {
-            featured.push({ ev, hora: programDates(ev) ? '' : fmtHora(ev.hora), label: activeDaysLabel(active), count: active.length });
+            featured.push({ ev, hora: programDates(ev) && !ev._pfromCol ? '' : fmtHora(ev.hora), label: activeDaysLabel(active), count: active.length });
             return;
           }
         }
