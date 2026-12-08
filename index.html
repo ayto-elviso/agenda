@@ -1825,20 +1825,10 @@
       return lines.join('\n');
     }
 
-    // Dirección /exec del editor (Apps Script). Pégala entre las comillas.
-    const EDITOR_URL = '';
-
     function mgmtNav(active) {
       const tab = (id, label) => `<a href="#${id}"${active === id ? ' aria-current="page"' : ''}>${label}</a>`;
-      const editor = EDITOR_URL
-        ? `<a href="${EDITOR_URL}" target="_blank" rel="noopener">Editor ↗</a>`
-        : '<button type="button" data-editor-pending>Editor ↗</button>';
-      return `<nav class="mgmt-nav" aria-label="Gestión">${tab('revisar', 'Revisar')}${tab('semana', 'Semana')}${editor}</nav>`;
+      return `<nav class="mgmt-nav" aria-label="Gestión">${tab('revisar', 'Revisar')}${tab('semana', 'Semana')}<a href="editor.html">Editor</a></nav>`;
     }
-
-    document.addEventListener('click', (e) => {
-      if (e.target.closest('[data-editor-pending]')) showToast('Falta añadir la dirección del editor.');
-    });
 
     function renderReview() {
       const panel = document.getElementById('reviewPanel');
@@ -1852,7 +1842,7 @@
         if (!list.length) return '';
         const name = { error: 'Corregir (la app no lo muestra bien o ignora la fila)', warn: 'Revisar', info: 'Notas' }[lvl];
         return `<h2 class="review-group">${name}</h2>` + list.map((i) =>
-          `<div class="review-item ${lvl}"><div class="where">${i.row ? 'Fila ' + i.row : 'Hoja'}${i.title ? ' · ' + escapeHtml(i.title) : ''}</div>${escapeHtml(i.text)}</div>`).join('');
+          `<div class="review-item ${lvl}"><div class="where">${i.row ? 'Fila ' + i.row : 'Hoja'}${i.title ? ' · ' + escapeHtml(i.title) : ''}</div>${escapeHtml(i.text)}${i.row ? `<br><a class="review-btn secondary" href="editor.html#fila=${i.row}">Corregir</a>` : ''}</div>`).join('');
       }).join('');
       panel.innerHTML = `<div class="review-inner">${head}
         <p class="review-meta">Eventos publicados: <strong>${d.published}</strong> · ya pasados: ${d.past} · filas ignoradas: ${d.ignored}<br>${escapeHtml(status)}</p>

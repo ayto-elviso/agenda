@@ -1,0 +1,179 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Editor · Agenda de El Viso</title><style>@font-face {
+      font-family: 'Plus Jakarta Sans'; font-style: normal; font-display: swap; font-weight: 200 800;
+      src: url(fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }@font-face {
+      font-family: 'Plus Jakarta Sans'; font-style: normal; font-display: swap; font-weight: 200 800;
+      src: url(fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2) format('woff2');
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+*{box-sizing:border-box}body{margin:0;background:#e1e6ee;color:#182230;font:15px/1.45 'Plus Jakarta Sans',system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 56px}h1{margin:0;font-size:22px;color:#0f2942}[hidden]{display:none!important}
+nav{display:flex;gap:6px;padding:4px;margin:14px 0;background:#0f2942;border-radius:14px}
+nav a{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;border-radius:10px;color:#fff;font-weight:700;text-decoration:none}
+nav a[aria-current]{background:#fff;color:#0f2942}
+.card{background:#fff;border:1px solid #cbd5e2;border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 2px 10px rgba(15,41,66,.14)}
+label{display:block;font-weight:700;margin:12px 0 5px}input,textarea{width:100%;padding:11px;border:1px solid #cbd5e2;border-radius:10px;font:inherit;font-size:16px}
+button{min-height:46px;padding:0 18px;border:1px solid #0f2942;border-radius:12px;background:#0f2942;color:#fff;font:700 15px 'Plus Jakarta Sans',system-ui,sans-serif}
+button.sec{background:#fff;color:#0f2942}button.del{background:#8f2318;border-color:#8f2318}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hint{display:none;margin-top:5px;padding:8px 10px;border-radius:8px;background:#fdf0dc;color:#8a4b05;font-size:13px}.hint.visible{display:block}
+.hint button{min-height:32px}small{color:#3d495c}
+</style></head><body><main>
+<h1>Editor de eventos</h1>
+<nav><a href="./#revisar">Revisar</a><a href="./#semana">Semana</a><a href="editor.html" aria-current="page">Editor</a></nav>
+<form id="setup" class="card" hidden><label for="url">Dirección de Apps Script (/exec)</label><input id="url" type="url" required>
+<label for="key">Clave</label><input id="key" type="password" required><div class="row"><button>Entrar</button></div></form>
+<section id="list" hidden><div class="row"><button type="button" id="new">Nuevo evento</button><button type="button" class="sec" id="forget">Olvidar clave</button></div>
+<label for="q">Buscar</label><input id="q"><label><input type="checkbox" id="old" style="width:auto"> Ver pasados</label><div id="items"></div></section>
+<form id="form" class="card" hidden></form><p id="msg" role="status"></p>
+</main><script>
+const FIELDS=[['emoji','Emoji'],['titulo','Título','tituloCount'],['fechaInicio','Fecha de inicio','','date'],['fechaFin','Fecha de fin','','date'],['hora','Hora'],['lugar','Lugar'],['diasActividad','Días de actividad'],['programa','Programa','','area'],['inscripcion','Inscripción','','area'],['descripcion','Descripción','descCount','area'],['cartel','Cartel']];
+const HINT={emoji:'emoji',titulo:'titulo',fechaFin:'fecha',hora:'hora',lugar:'lugar',programa:'programa',inscripcion:'inscripcion',descripcion:'descripcion'};
+const $=(id)=>document.getElementById(id);
+const esc=(s)=>String(s||'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let url=store.get('ed-url'),key=store.get('ed-key'),events=[],current=null,busy=false;
+$('form').innerHTML=FIELDS.map(([id,l,count,type])=>`<label for="${id}">${l} ${count?`<small id="${count}"></small>`:''}</label>${type==='area'?`<textarea id="${id}" rows="4"></textarea>`:`<input id="${id}" type="${type||'text'}"${id==='titulo'||id==='fechaInicio'?' required':''}>`}${HINT[id]?`<div class="hint" id="hint-${HINT[id]}"></div>`:''}`).join('')+'<div class="row"><button>Guardar</button><button type="button" class="sec" id="dup">Duplicar</button><button type="button" class="sec" id="cancel">Volver</button><button type="button" class="del" id="del">Eliminar</button></div>';
+function view(v){['setup','list','form'].forEach((id)=>$(id).hidden=id!==v);scrollTo(0,0)}
+async function api(data){
+  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key,...data})});
+  const out=await res.json(); if(!out.ok) throw new Error(out.error); return out;
+}
+async function run(text,fn){
+  if(busy)return; busy=true; $('msg').textContent=text;
+  try{await fn()}catch(e){$('msg').textContent='Error: '+e.message; alert('Error: '+e.message)}
+  busy=false;
+}
+async function load(){events=(await api({action:'list'})).events;$('msg').textContent='';render();view('list')}
+function render(){
+  const q=$('q').value.toLowerCase(),today=new Date().toLocaleDateString('sv');
+  $('items').innerHTML=events.filter((e)=>($('old').checked||(e.fechaFin||e.fechaInicio)>=today||!e.fechaInicio)&&(e.titulo+' '+e.lugar).toLowerCase().includes(q))
+    .sort((a,b)=>a.fechaInicio.localeCompare(b.fechaInicio))
+    .map((e)=>`<div class="card" data-row="${e.rowIndex}"><b>${esc(e.emoji)} ${esc(e.titulo)}</b><br><small>${esc(e.fechaInicio.split('-').reverse().join('/'))} ${esc(e.hora)} · ${esc(e.lugar)}</small></div>`).join('');
+}
+function edit(ev){
+  current=ev&&{rowIndex:ev.rowIndex,original:{titulo:ev.titulo,fechaInicio:ev.fechaInicio}};
+  FIELDS.forEach(([id])=>$(id).value=ev?ev[id]:'');
+  $('del').hidden=$('dup').hidden=!current; $('msg').textContent=''; validateAll(); view('form');
+}
+  function setEmoji(char) {
+    document.getElementById('emoji').value = char;
+    validateAll();
+  }
+
+  function fixLugar(normalized) {
+    document.getElementById('lugar').value = normalized;
+    validateAll();
+  }
+
+  function setHint(id, html) {
+    const el = document.getElementById(id);
+    if (!html) {
+      el.innerHTML = '';
+      el.classList.remove('visible');
+    } else {
+      el.innerHTML = html;
+      el.classList.add('visible');
+    }
+  }
+
+  function validateAll() {
+    // 1. Emoji
+    const emoji = document.getElementById('emoji').value.trim();
+    const darkEmojis = ['⚫', '🖤', '📷', '✒️', '⚪', '◼️', '◻️', '⬛', '⬜'];
+    if (darkEmojis.includes(emoji)) {
+      setHint('hint-emoji', 'Evita emojis negros o grises: la web calcula el color de fondo a partir del emoji y saldría gris.');
+    } else {
+      setHint('hint-emoji', '');
+    }
+
+    // 2. Título
+    const titulo = document.getElementById('titulo').value;
+    document.getElementById('tituloCount').textContent = titulo.trim().length + ' / 60';
+    let tituloWarnings = [];
+    if (titulo.trim().length > 60) tituloWarnings.push('Supera los 60 caracteres recomendados.');
+    if (titulo.trim().endsWith('.')) tituloWarnings.push('Evita el punto final en el título.');
+    if (titulo.trim().length > 4 && titulo.trim() === titulo.trim().toUpperCase()) {
+      tituloWarnings.push('Evita escribir todo el título en MAYÚSCULAS.');
+    }
+    setHint('hint-titulo', tituloWarnings.join(' '));
+
+    // 3. Fechas
+    const fIni = document.getElementById('fechaInicio').value;
+    const fFin = document.getElementById('fechaFin').value;
+    if (fIni && fFin && fFin < fIni) {
+      setHint('hint-fecha', 'La fecha de fin no puede ser anterior a la fecha de inicio.');
+    } else {
+      setHint('hint-fecha', '');
+    }
+
+    // 4. Hora
+    const hora = document.getElementById('hora').value.trim();
+    if (hora && (!/\d{1,2}:\d{2}/.test(hora) || !/\bh\b/i.test(hora))) {
+      setHint('hint-hora', 'Usa formato 24 h con minutos y «h» separada (ej. 17:00 h o 18:00 a 20:00 h).');
+    } else {
+      setHint('hint-hora', '');
+    }
+
+    // 5. Lugar
+    const lugar = document.getElementById('lugar').value.trim();
+    if (/plaza\s+del\s+ayuntamiento/i.test(lugar)) {
+      setHint('hint-lugar', 'Nombre oficial en la agenda: Plaza de la Constitución. <button type="button" onclick="fixLugar(\'Plaza de la Constitución\')">Corregir</button>');
+    } else if (/av(da|enida)?\.?\s*parque\s*,?\s*33/i.test(lugar)) {
+      setHint('hint-lugar', 'Nombre oficial en la agenda: Centro de Artesanía. <button type="button" onclick="fixLugar(\'Centro de Artesanía\')">Corregir</button>');
+    } else if (/el\s+viso/i.test(lugar)) {
+      setHint('hint-lugar', 'No repitas «El Viso» en Lugar (la app lo añade automáticamente).');
+    } else {
+      setHint('hint-lugar', '');
+    }
+
+    // 6. Programa
+    const programa = document.getElementById('programa').value.trim();
+    let progWarnings = [];
+    if (programa) {
+      if (/(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\s+\d{1,2}\s*:/i.test(programa)) {
+        progWarnings.push('No pongas la hora pegada al día de la semana sin número de día (ej. escribe «Jueves 3, 17:30 h»).');
+      }
+      if (/(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\s+\d{1,2}\s*(,|y)\s*\d{1,2}/i.test(programa)) {
+        progWarnings.push('No agrupes varias fechas en una misma línea (ej. «3, 10 y 17»). Pon una fecha por línea.');
+      }
+    }
+    setHint('hint-programa', progWarnings.join(' '));
+
+    // 7. Inscripción
+    const insc = document.getElementById('inscripcion').value.trim();
+    if (/^inscripci[oó]n(es)?\s*:/i.test(insc)) {
+      setHint('hint-inscripcion', 'No empieces por «Inscripción:»; la web añade esa etiqueta automáticamente.');
+    } else {
+      setHint('hint-inscripcion', '');
+    }
+
+    // 8. Descripción
+    const desc = document.getElementById('descripcion').value.trim();
+    const sentences = desc ? desc.split(/[.!?]+/).filter(s => s.trim().length > 0).length : 0;
+    document.getElementById('descCount').textContent = sentences + ' frase(s) · recomendado 2 a 4';
+    let descWarnings = [];
+    if (desc && !desc.endsWith('.')) {
+      descWarnings.push('Termina la descripción con un punto final.');
+    }
+    if (desc && !insc && !/entrada\s+(libre|gratuita)/i.test(desc)) {
+      descWarnings.push('Si no requiere inscripción, conviene indicar «Entrada libre.» o «Entrada gratuita.».');
+    }
+    setHint('hint-descripcion', descWarnings.join(' '));
+  }
+
+
+$('setup').onsubmit=(e)=>{e.preventDefault();url=$('url').value.trim();key=$('key').value;run('Conectando…',async()=>{await load();store.set('ed-url',url);store.set('ed-key',key)})};
+$('form').oninput=validateAll;
+$('form').onsubmit=(e)=>{e.preventDefault();const event={...current};FIELDS.forEach(([id])=>event[id]=$(id).value);run('Guardando…',async()=>{await api({action:'save',event});current=null;await load();$('msg').textContent='Guardado.'})};
+$('new').onclick=()=>edit(null); $('cancel').onclick=()=>view('list');
+$('dup').onclick=()=>{current=null;$('del').hidden=$('dup').hidden=true;$('msg').textContent='Copia: se guardará como evento nuevo.'};
+$('del').onclick=()=>{if(confirm('¿Eliminar este evento?'))run('Eliminando…',async()=>{await api({action:'delete',...current});await load()})};
+$('forget').onclick=()=>{store.set('ed-key','');key='';$('url').value=url;view('setup')};
+$('q').oninput=$('old').onchange=render;
+$('items').onclick=(e)=>{const c=e.target.closest('[data-row]');if(c)edit(events.find((x)=>x.rowIndex===+c.dataset.row))};
+if(url&&key)run('Cargando…',async()=>{await load();const m=location.hash.match(/fila=(\d+)/);const ev=m&&events.find((x)=>x.rowIndex===+m[1]);if(ev)edit(ev)});
+else{$('url').value=url;view('setup')}
+</script></body></html>
