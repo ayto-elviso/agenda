@@ -933,15 +933,45 @@
     // Lugares que Google Maps conoce con otro nombre. En la hoja se escribe el nombre oficial (clave, sin tildes
     // ni mayúsculas) y para el mapa y el calendario se usa el texto de la derecha. Para añadir uno nuevo, copia
     // una línea. El texto puede ser una dirección tal como sale en Google Maps o unas coordenadas («38.50,-4.72»).
+    // Si el valor es [coordenadas, nombre], el mapa usa las coordenadas y el calendario muestra el nombre.
     const MAPS_ALIASES = {
-      'plaza de la constitucion': 'Pl. Constitución, El Viso, Córdoba'
+      'plaza de la constitucion': 'Pl. Constitución, El Viso, Córdoba',
+      'centro de artesania': ['38.4813534,-4.9508801', 'Centro de Artesanía de Los Pedroches, El Viso, Córdoba'],
+      'casa de la cultura': ['38.4810634,-4.9503383', 'Biblioteca Municipal y Casa de la Cultura, El Viso, Córdoba'],
+      'biblioteca': ['38.4810634,-4.9503383', 'Biblioteca Municipal y Casa de la Cultura, El Viso, Córdoba'],
+      'museo de los reyes magos': ['38.4811652,-4.9505963', 'Centro de Interpretación del Auto de los Reyes Magos, El Viso, Córdoba'],
+      'museo reyes magos': ['38.4811652,-4.9505963', 'Centro de Interpretación del Auto de los Reyes Magos, El Viso, Córdoba']
     };
+
+    function aliasFor(ev) {
+      const norm = normalizeText(ev.lugar);
+      const key = Object.keys(MAPS_ALIASES).find((k) => norm.includes(k));
+      return key ? MAPS_ALIASES[key] : null;
+    }
+
+    // Texto que busca Google Maps
+    function mapQuery(ev) {
+      const alias = aliasFor(ev);
+      return Array.isArray(alias) ? alias[0] : buildLocation(ev);
+    }
+
+    // Lugares imprecisos: se muestran como texto, sin enlace al mapa. Son trozos de texto (sin tildes ni mayúsculas)
+    // que, si el lugar empieza por ellos o es exactamente igual, lo marcan como impreciso. Añade más si hace falta.
+    const NO_MAP_STARTS = ['calle', 'calles', 'c/', 'avenida', 'varios', 'diversos', 'por determinar', 'por confirmar', 'recorrido', 'itinerario', 'municipio', 'pueblo', 'localidad'];
+    const NO_MAP_EXACT = ['el viso', 'en el viso', 'el viso de los pedroches', 'viso'];
+
+    function hasMapLink(ev) {
+      if (!ev.lugar) return false;
+      const norm = normalizeText(ev.lugar).trim();
+      if (Object.keys(MAPS_ALIASES).some((k) => norm.includes(k))) return true;
+      if (NO_MAP_EXACT.includes(norm)) return false;
+      return !NO_MAP_STARTS.some((p) => norm === p || norm.startsWith(p + ' ') || norm.startsWith(p));
+    }
 
     function buildLocation(ev) {
       if (!ev.lugar) return 'El Viso, Córdoba';
-      const norm = normalizeText(ev.lugar);
-      const alias = Object.keys(MAPS_ALIASES).find((k) => norm.includes(k));
-      if (alias) return MAPS_ALIASES[alias];
+      const alias = aliasFor(ev);
+      if (alias) return Array.isArray(alias) ? alias[1] : alias;
       return /el viso/i.test(ev.lugar) ? `${ev.lugar}, Córdoba` : `${ev.lugar}, El Viso (Córdoba)`;
     }
 
@@ -1228,8 +1258,10 @@
       const dateRow = `<div class="info-row"><span class="info-icon">${ICONS.calendar}</span><span class="info-date">${escapeHtml(formatDateLabel(ev))}</span></div>`;
       const rows = [];
       if (ev.hora) rows.push(infoRow(ICONS.clock, escapeHtml(ev.hora)));
-      if (ev.lugar) {
-        const mapUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(buildLocation(ev));
+      if (ev.lugar && !hasMapLink(ev)) {
+        rows.push(infoRow(ICONS.pin, escapeHtml(ev.lugar)));
+      } else if (ev.lugar) {
+        const mapUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQuery(ev));
         rows.push(infoRow(ICONS.pin, `<a class="map-link" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Ver ${escapeHtml(ev.lugar)} en el mapa">${escapeHtml(ev.lugar)}</a>`));
       }
       if (ev.inscripcion) rows.push(infoRow(ICONS.clipboard, `<strong>Inscripción:</strong> ${linkify(ev.inscripcion)}`));
