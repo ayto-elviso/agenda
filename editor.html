@@ -46,17 +46,29 @@ async function run(text,fn){
   try{await fn()}catch(e){$('msg').textContent='Error: '+e.message; alert('Error: '+e.message)}
   busy=false;
 }
-async function load(){events=(await api({action:'list'})).events;$('msg').textContent='';render();view('list')}
+// Convierte cualquier forma razonable de fecha a AAAA-MM-DD (la hoja puede traerla de varias maneras)
+function toIso(v){
+  const t=String(v||'').replace(/[\u200b-\u200f\u2060\ufeff\u00a0]/g,' ').trim();
+  let m=t.match(/(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})/);
+  if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  m=t.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+  if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  const d=t&&new Date(t);
+  if(d&&!isNaN(d))return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return '';
+}
+async function load(){events=(await api({action:'list'})).events;events.forEach((e)=>{e.fechaInicioRaw=e.fechaInicio;e.fechaFinRaw=e.fechaFin;e.fechaInicio=toIso(e.fechaInicio);e.fechaFin=toIso(e.fechaFin)});$('msg').textContent='';render();view('list')}
 function render(){
   const q=$('q').value.toLowerCase(),today=new Date().toLocaleDateString('sv');
   $('items').innerHTML=events.filter((e)=>($('old').checked||(e.fechaFin||e.fechaInicio)>=today||!e.fechaInicio)&&(e.titulo+' '+e.lugar).toLowerCase().includes(q))
     .sort((a,b)=>a.fechaInicio.localeCompare(b.fechaInicio))
-    .map((e)=>`<div class="card" data-row="${e.rowIndex}"><b>${esc(e.emoji)} ${esc(e.titulo)}</b><br><small>${esc(e.fechaInicio.split('-').reverse().join('/'))} ${esc(e.hora)} · ${esc(e.lugar)}</small></div>`).join('');
+    .map((e)=>`<div class="card" data-row="${e.rowIndex}"><b>${esc(e.emoji)} ${esc(e.titulo)}</b><br><small>${esc(e.fechaInicio?e.fechaInicio.split('-').reverse().join('/'):'sin fecha')} ${esc(e.hora)} · ${esc(e.lugar)}</small></div>`).join('');
 }
 function edit(ev){
-  current=ev&&{rowIndex:ev.rowIndex,original:{titulo:ev.titulo,fechaInicio:ev.fechaInicio}};
+  current=ev&&{rowIndex:ev.rowIndex,original:{titulo:ev.titulo,fechaInicio:ev.fechaInicioRaw}};
   FIELDS.forEach(([id])=>$(id).value=ev?ev[id]:'');
-  $('del').hidden=$('dup').hidden=!current; $('msg').textContent=''; validateAll(); view('form');
+  const bad=ev&&[['fechaInicio','inicio'],['fechaFin','fin']].filter(([k])=>ev[k+'Raw']&&!ev[k]).map(([k,n])=>'fecha de '+n+': «'+ev[k+'Raw']+'»');
+  $('del').hidden=$('dup').hidden=!current; $('msg').textContent=bad&&bad.length?'No se entiende la '+bad.join(' ni la ')+'. Elígela de nuevo antes de guardar.':''; validateAll(); view('form');
 }
   function setEmoji(char) {
     document.getElementById('emoji').value = char;
