@@ -237,9 +237,11 @@
     }
     .btn-share svg { width: 18px; height: 18px; }
     .btn-only-save { flex: 1; }
-    .btn-interest { grid-column: 1 / -1; width: 100%; border: 1px solid var(--border-strong); background: #fff; color: var(--navy); font-size: 15.5px; font-weight: 700; }
-    .btn-interest svg { width: 18px; height: 18px; fill: none; }
-    .btn-interest[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .event-card { position: relative; }
+    .event-head { padding-right: 44px; }
+    .btn-interest { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: transparent; color: #6b7a90; font: 700 13px 'Plus Jakarta Sans', system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .btn-interest svg { width: 22px; height: 22px; fill: none; }
+    .btn-interest[aria-pressed="true"] { color: #c0392b; }
     .btn-interest[aria-pressed="true"] svg { fill: currentColor; }
 
     .toast {
@@ -1320,19 +1322,20 @@
     let interested = new Set();
     try { interested = new Set(JSON.parse(ls.get('stat-interes') || '[]')); } catch (e) { /* vacío */ }
 
-    function interestLabel(key) {
-      const on = interested.has(key), n = interestCounts[key] || 0;
-      return `<span>${on ? 'Te interesa' : 'Me interesa'}${n >= MIN_PUBLIC_INTEREST ? ` · ${n}` : ''}</span>`;
+    function interestCount(key) {
+      const n = interestCounts[key] || 0;
+      return n >= MIN_PUBLIC_INTEREST ? String(n) : '';
     }
     function interestBtn(ev) {
-      const key = eventKey(ev);
-      return `<button type="button" class="btn btn-interest" data-ikey="${key}" aria-pressed="${interested.has(key)}">${ICONS.heart}${interestLabel(key)}</button>`;
+      const key = eventKey(ev), on = interested.has(key);
+      return `<button type="button" class="btn-interest" data-ikey="${key}" aria-pressed="${on}" aria-label="${on ? 'Te interesa (pulsa para quitarlo)' : 'Me interesa'}">${ICONS.heart}<span>${interestCount(key)}</span></button>`;
     }
     function paintInterest() {
       document.querySelectorAll('.btn-interest').forEach((b) => {
-        const key = b.getAttribute('data-ikey');
-        b.setAttribute('aria-pressed', String(interested.has(key)));
-        b.querySelector('span').outerHTML = interestLabel(key);
+        const key = b.getAttribute('data-ikey'), on = interested.has(key);
+        b.setAttribute('aria-pressed', String(on));
+        b.setAttribute('aria-label', on ? 'Te interesa (pulsa para quitarlo)' : 'Me interesa');
+        b.querySelector('span').textContent = interestCount(key);
       });
     }
     fetch(STATS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'counts' }) })
@@ -1401,6 +1404,7 @@
 
       return `
         <article class="event-card" id="evento-${index}" data-ekey="${eventKey(ev)}">
+          ${interestBtn(ev)}
           <div class="event-content">
             ${badge ? `<div class="event-flag"><span class="badge ${badge.cls}">${badge.text}</span></div>` : ''}
             <div class="event-head">
@@ -1410,7 +1414,7 @@
             <div class="event-info">${dateRow}${rows.join('')}</div>
             ${ev.descripcion ? `<div class="event-desc">${splitParagraphs(ev.descripcion).map((para) => `<p>${linkify(para)}</p>`).join('')}</div>` : ''}
             ${ev.cartel && resolvePoster(ev.cartel) ? `<button type="button" class="btn btn-poster" data-poster-index="${index}">${ICONS.image}<span>Ver cartel</span></button>` : ''}
-            <div class="event-actions">${programBtn}${programList}${saveBtn}${shareBtn}${interestBtn(ev)}</div>
+            <div class="event-actions">${programBtn}${programList}${saveBtn}${shareBtn}</div>
           </div>
         </article>`;
     }
