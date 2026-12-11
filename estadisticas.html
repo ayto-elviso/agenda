@@ -1,0 +1,75 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Datos · Agenda de El Viso</title><style>@font-face {
+      font-family: 'Plus Jakarta Sans'; font-style: normal; font-display: swap; font-weight: 200 800;
+      src: url(fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }@font-face {
+      font-family: 'Plus Jakarta Sans'; font-style: normal; font-display: swap; font-weight: 200 800;
+      src: url(fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2) format('woff2');
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+*{box-sizing:border-box}body{margin:0;background:#e1e6ee;color:#182230;font:15px/1.45 'Plus Jakarta Sans',system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 56px}h1{margin:0;font-size:22px;color:#0f2942}[hidden]{display:none!important}
+nav{display:flex;gap:6px;padding:4px;margin:14px 0;background:#0f2942;border-radius:14px}
+nav a{flex:1;font-size:13.5px;text-align:center;min-height:46px;display:flex;align-items:center;justify-content:center;border-radius:10px;color:#fff;font-weight:700;text-decoration:none}
+nav a[aria-current]{background:#fff;color:#0f2942}
+.card{background:#fff;border:1px solid #cbd5e2;border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 2px 10px rgba(15,41,66,.14)}
+label{display:block;font-weight:700;margin:12px 0 5px}input,textarea{width:100%;padding:11px;border:1px solid #cbd5e2;border-radius:10px;font:inherit;font-size:16px}
+button{min-height:46px;padding:0 18px;border:1px solid #0f2942;border-radius:12px;background:#0f2942;color:#fff;font:700 15px 'Plus Jakarta Sans',system-ui,sans-serif}
+button.sec{background:#fff;color:#0f2942}button.del{background:#8f2318;border-color:#8f2318}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hint{display:none;margin-top:5px;padding:8px 10px;border-radius:8px;background:#fdf0dc;color:#8a4b05;font-size:13px}.hint.visible{display:block}
+.hint button{min-height:32px}small{color:#3d495c}
+
+.seg{display:flex;gap:6px;margin:12px 0}.seg button{flex:1;min-height:42px;padding:0 6px}.seg button[aria-pressed=true]{background:#0f2942;color:#fff}.seg button[aria-pressed=false]{background:#fff;color:#0f2942}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kpi b{display:block;font-size:26px;color:#0f2942}.kpi span{font-size:13px;color:#3d495c}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}.bar i{display:block;height:14px;background:#0f2942;border-radius:4px;min-width:2px}.bar span{width:64px;flex:none}.bar em{font-style:normal;font-weight:700}
+.ev{padding:10px 0;border-top:1px solid #e1e6ee}.ev:first-child{border-top:0}.ev b{display:block}.chips{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:3px;color:#3d495c}h2{font-size:16px;margin:0 0 6px;color:#0f2942}
+</style></head><body><main>
+<h1>Datos de uso</h1>
+<nav><a href="./#revisar">Revisar</a><a href="./#semana">Resúmenes</a><a href="estadisticas.html" aria-current="page">Datos</a><a href="editor.html">Editor</a></nav>
+<div id="msg" class="card" hidden></div>
+<div id="out" hidden>
+<div class="seg" id="seg"><button type="button" data-days="7">7 días</button><button type="button" data-days="30">30 días</button><button type="button" data-days="90">90 días</button><button type="button" data-days="0">Todo</button></div>
+<div class="kpis" id="kpis"></div>
+<div class="card"><h2>Visitas por semana</h2><div id="weeks"></div></div>
+<div class="card"><h2>De dónde llegan</h2><div id="origins"></div></div>
+<div class="card"><h2>Eventos</h2><small>♥ interés · ↗ compartir · 📅 calendario · 📍 mapa · ▾ programa · ☎ contacto. Cuenta pulsaciones, no asistencias.</small><div id="events"></div></div>
+</div></main><script>
+const $=(id)=>document.getElementById(id);
+const esc=(s)=>String(s||'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let data=null,days=30;
+function store(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function say(t){$('msg').hidden=false;$('msg').innerHTML=t}
+async function load(){
+  const url=store('ed-url'),key=store('ed-key');
+  if(!url||!key){say('Primero entra una vez en el <a href="editor.html">Editor</a> con la dirección y la clave.');return}
+  say('Cargando…');
+  try{
+    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key,action:'stats'})});
+    const out=await res.json();if(!out.ok)throw new Error(out.error);
+    data=out;$('msg').hidden=true;$('out').hidden=false;render();
+  }catch(e){say('Error: '+esc(e.message))}
+}
+function monday(iso){const d=new Date(iso+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toLocaleDateString('sv')}
+function render(){
+  document.querySelectorAll('#seg button').forEach((b)=>b.setAttribute('aria-pressed',String(+b.dataset.days===days)));
+  const from=days?new Date(Date.now()-days*864e5).toLocaleDateString('sv'):'0000-00-00';
+  const rows=data.rows.filter((r)=>r[0]>=from);
+  const sum=(t)=>rows.filter((r)=>r[2]===t).reduce((a,r)=>a+r[3],0);
+  const inter=['programa','compartir','calendario','mapa','contacto'].reduce((a,t)=>a+sum(t),0)+Math.max(0,sum('interes'));
+  const visits=sum('visita');
+  $('kpis').innerHTML=[['Visitas',visits],['Visitantes nuevos',sum('nueva')],['Interacciones',inter],['Interacciones por visita',visits?(inter/visits).toFixed(2):'–']].map(([l,v])=>`<div class="card kpi"><b>${v}</b><span>${l}</span></div>`).join('');
+  const wk={};rows.filter((r)=>r[2]==='visita').forEach((r)=>{const m=monday(r[0]);wk[m]=(wk[m]||0)+r[3]});
+  const ws=Object.keys(wk).sort(),max=Math.max(1,...ws.map((w)=>wk[w]));
+  $('weeks').innerHTML=ws.length?ws.map((w)=>`<div class="bar"><span>${w.slice(8)}/${w.slice(5,7)}</span><i style="width:${wk[w]/max*60}%"></i><em>${wk[w]}</em></div>`).join(''):'<small>Aún sin visitas.</small>';
+  const og={};rows.filter((r)=>r[2]==='visita').forEach((r)=>{og[r[1]]=(og[r[1]]||0)+r[3]});
+  $('origins').innerHTML=Object.entries(og).sort((a,b)=>b[1]-a[1]).map(([o,n])=>`<div class="bar"><span>${esc(o)}</span><em>${n}</em></div>`).join('')||'<small>Sin datos.</small>';
+  const ev={};rows.filter((r)=>!['visita','nueva'].includes(r[2])).forEach((r)=>{(ev[r[1]]=ev[r[1]]||{})[r[2]]=(ev[r[1]][r[2]]||0)+r[3]});
+  const score=(o)=>Math.max(0,o.interes||0)+(o.compartir||0)+(o.calendario||0)+(o.mapa||0)+(o.programa||0)+(o.contacto||0);
+  const icon={interes:'♥',compartir:'↗',calendario:'📅',mapa:'📍',programa:'▾',contacto:'☎'};
+  $('events').innerHTML=Object.entries(ev).sort((a,b)=>score(b[1])-score(a[1])).map(([k,o])=>`<div class="ev"><b>${esc(data.titles[k]||k.replace(/_.*/,'').replace(/-/g,' '))}</b><div class="chips">${Object.keys(icon).map((t)=>`<span>${icon[t]} ${t==='interes'?Math.max(0,o[t]||0):(o[t]||0)}</span>`).join('')}</div></div>`).join('')||'<small>Aún no hay interacciones con eventos.</small>';
+}
+$('seg').onclick=(e)=>{const b=e.target.closest('button');if(b){days=+b.dataset.days;render()}};
+load();
+</script></body></html>
