@@ -24,7 +24,7 @@ button.sec{background:#fff;color:#0f2942}button.del{background:#8f2318;border-co
 .seg{display:flex;gap:6px;margin:12px 0}.seg button{flex:1;min-height:42px;padding:0 6px}.seg button[aria-pressed=true]{background:#0f2942;color:#fff}.seg button[aria-pressed=false]{background:#fff;color:#0f2942}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kpi b{display:block;font-size:26px;color:#0f2942}.kpi span{font-size:13px;color:#3d495c}
 .bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}.bar i{display:block;height:14px;background:#0f2942;border-radius:4px;min-width:2px}.bar span{width:64px;flex:none}.bar em{font-style:normal;font-weight:700}
-.ev{padding:10px 0;border-top:1px solid #e1e6ee}.ev:first-child{border-top:0}.ev b{display:block}.chips{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:3px;color:#3d495c}h2{font-size:16px;margin:0 0 6px;color:#0f2942}
+.ev{padding:10px 0;border-top:1px solid #e1e6ee}.ev:first-child{border-top:0}.ev b{display:block}.chips{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}.chip{display:flex;flex-direction:column;align-items:center;gap:3px}.chip i{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#e8edf5;font-style:normal;font-size:19px;line-height:1}.chip b{font-size:15px;color:#0f2942}.chip.zero{opacity:.35}.legend{font-size:14px;line-height:1.9;margin:4px 0 8px}h2{font-size:16px;margin:0 0 6px;color:#0f2942}
 </style></head><body><main>
 <h1>Datos de uso</h1>
 <nav><a href="./#revisar">Revisar</a><a href="./#semana">Resúmenes</a><a href="estadisticas.html" aria-current="page">Datos</a><a href="editor.html">Editor</a></nav>
@@ -34,7 +34,7 @@ button.sec{background:#fff;color:#0f2942}button.del{background:#8f2318;border-co
 <div class="kpis" id="kpis"></div>
 <div class="card"><h2>Visitas por semana</h2><div id="weeks"></div></div>
 <div class="card"><h2>De dónde llegan</h2><div id="origins"></div></div>
-<div class="card"><h2>Eventos</h2><small>♥ interés · ↗ compartir · 📅 calendario · 📍 mapa · ▾ programa · ☎ contacto. Cuenta pulsaciones, no asistencias.</small><div id="events"></div></div>
+<div class="card"><h2>Eventos</h2><div class="legend">❤️ interés · 📤 compartir · 📅 calendario · 📍 mapa · 📋 programa · 📞 contacto</div><small>Cuenta pulsaciones, no asistencias.</small><div id="events"></div></div>
 </div></main><script>
 const $=(id)=>document.getElementById(id);
 const esc=(s)=>String(s||'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -67,8 +67,8 @@ function render(){
   $('origins').innerHTML=Object.entries(og).sort((a,b)=>b[1]-a[1]).map(([o,n])=>`<div class="bar"><span>${esc(o)}</span><em>${n}</em></div>`).join('')||'<small>Sin datos.</small>';
   const ev={};rows.filter((r)=>!['visita','nueva'].includes(r[2])).forEach((r)=>{(ev[r[1]]=ev[r[1]]||{})[r[2]]=(ev[r[1]][r[2]]||0)+r[3]});
   const score=(o)=>Math.max(0,o.interes||0)+(o.compartir||0)+(o.calendario||0)+(o.mapa||0)+(o.programa||0)+(o.contacto||0);
-  const icon={interes:'♥',compartir:'↗',calendario:'📅',mapa:'📍',programa:'▾',contacto:'☎'};
-  $('events').innerHTML=Object.entries(ev).sort((a,b)=>score(b[1])-score(a[1])).map(([k,o])=>`<div class="ev"><b>${esc(data.titles[k]||k.replace(/_.*/,'').replace(/-/g,' '))}</b><div class="chips">${Object.keys(icon).map((t)=>`<span>${icon[t]} ${t==='interes'?Math.max(0,o[t]||0):(o[t]||0)}</span>`).join('')}</div></div>`).join('')||'<small>Aún no hay interacciones con eventos.</small>';
+  const icon={interes:'❤️',compartir:'📤',calendario:'📅',mapa:'📍',programa:'📋',contacto:'📞'};
+  $('events').innerHTML=Object.entries(ev).sort((a,b)=>score(b[1])-score(a[1])).map(([k,o])=>`<div class="ev"><b>${esc(data.titles[k]||k.replace(/_.*/,'').replace(/-/g,' '))}</b><div class="chips">${Object.keys(icon).map((t)=>{const n=t==='interes'?Math.max(0,o[t]||0):(o[t]||0);return `<span class="chip${n?'':' zero'}"><i>${icon[t]}</i><b>${n}</b></span>`}).join('')}</div></div>`).join('')||'<small>Aún no hay interacciones con eventos.</small>';
 }
 $('seg').onclick=(e)=>{const b=e.target.closest('button');if(b){days=+b.dataset.days;render()}};
 load();
