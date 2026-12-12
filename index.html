@@ -237,11 +237,13 @@
     }
     .btn-share svg { width: 18px; height: 18px; }
     .btn-only-save { flex: 1; }
-    .event-card { position: relative; }
-    .event-head { padding-right: 44px; }
-    .btn-interest { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: transparent; color: #6b7a90; font: 700 13px 'Plus Jakarta Sans', system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    .btn-interest svg { width: 22px; height: 22px; fill: none; }
-    .btn-interest[aria-pressed="true"] { color: #c0392b; }
+    .event-card .event-actions { grid-template-columns: 1fr 1fr 58px; }
+    .event-actions > .btn-primary { grid-column: 1 / -1; }
+    .event-actions > * { min-width: 0; }
+    .event-actions .btn-save, .event-actions .btn-share { gap: 6px; font-size: 15px; padding: 0 6px; }
+    .btn-interest { width: 100%; padding: 0 4px; gap: 3px; border: 1px solid var(--border-strong); background: #fff; color: var(--navy); font-size: 14px; font-weight: 700; cursor: pointer; }
+    .btn-interest svg { fill: none; }
+    .btn-interest[aria-pressed="true"] { color: #c0392b; border-color: #c0392b; background: #fdf0ee; }
     .btn-interest[aria-pressed="true"] svg { fill: currentColor; }
 
     .toast {
@@ -1328,7 +1330,7 @@
     }
     function interestBtn(ev) {
       const key = eventKey(ev), on = interested.has(key);
-      return `<button type="button" class="btn-interest" data-ikey="${key}" aria-pressed="${on}" aria-label="${on ? 'Te interesa (pulsa para quitarlo)' : 'Me interesa'}">${ICONS.heart}<span>${interestCount(key)}</span></button>`;
+      return `<button type="button" class="btn btn-interest" data-ikey="${key}" aria-pressed="${on}" aria-label="${on ? 'Te interesa (pulsa para quitarlo)' : 'Me interesa'}">${ICONS.heart}<span>${interestCount(key)}</span></button>`;
     }
     function paintInterest() {
       document.querySelectorAll('.btn-interest').forEach((b) => {
@@ -1404,7 +1406,6 @@
 
       return `
         <article class="event-card" id="evento-${index}" data-ekey="${eventKey(ev)}">
-          ${interestBtn(ev)}
           <div class="event-content">
             ${badge ? `<div class="event-flag"><span class="badge ${badge.cls}">${badge.text}</span></div>` : ''}
             <div class="event-head">
@@ -1414,7 +1415,7 @@
             <div class="event-info">${dateRow}${rows.join('')}</div>
             ${ev.descripcion ? `<div class="event-desc">${splitParagraphs(ev.descripcion).map((para) => `<p>${linkify(para)}</p>`).join('')}</div>` : ''}
             ${ev.cartel && resolvePoster(ev.cartel) ? `<button type="button" class="btn btn-poster" data-poster-index="${index}">${ICONS.image}<span>Ver cartel</span></button>` : ''}
-            <div class="event-actions">${programBtn}${programList}${saveBtn}${shareBtn}</div>
+            <div class="event-actions">${programBtn}${programList}${saveBtn}${shareBtn}${interestBtn(ev)}</div>
           </div>
         </article>`;
     }
