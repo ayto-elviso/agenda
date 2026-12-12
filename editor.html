@@ -43,7 +43,7 @@ async function api(data){
 }
 async function run(text,fn){
   if(busy)return; busy=true; $('msg').textContent=text;
-  try{await fn()}catch(e){$('msg').textContent='Error: '+e.message; alert('Error: '+e.message)}
+  try{await fn()}catch(e){const m=e.message==='Failed to fetch'?'No se puede conectar con Apps Script. Revisa la dirección (/exec) y que el acceso sea «Cualquier usuario».':e.message;$('msg').textContent='Error: '+m; alert('Error: '+m)}
   busy=false;
 }
 // Convierte cualquier forma razonable de fecha a AAAA-MM-DD (la hoja puede traerla de varias maneras)
@@ -186,6 +186,6 @@ $('del').onclick=()=>{if(confirm('¿Eliminar este evento?'))run('Eliminando…',
 $('forget').onclick=()=>{store.set('ed-key','');key='';$('url').value=url;view('setup')};
 $('q').oninput=$('old').onchange=render;
 $('items').onclick=(e)=>{const c=e.target.closest('[data-row]');if(c)edit(events.find((x)=>x.rowIndex===+c.dataset.row))};
-if(url&&key)run('Cargando…',async()=>{await load();const m=location.hash.match(/fila=(\d+)/);const ev=m&&events.find((x)=>x.rowIndex===+m[1]);if(ev)edit(ev)});
+if(url&&key)run('Cargando…',async()=>{await load();const m=location.hash.match(/fila=(\d+)/);const ev=m&&events.find((x)=>x.rowIndex===+m[1]);if(ev)edit(ev)}).then(()=>{if($('list').hidden&&$('form').hidden){$('url').value=url;view('setup')}});
 else{$('url').value=url;view('setup')}
 </script></body></html>

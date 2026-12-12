@@ -49,7 +49,7 @@ async function load(){
     const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key,action:'stats'})});
     const out=await res.json();if(!out.ok)throw new Error(out.error);
     data=out;$('msg').hidden=true;$('out').hidden=false;render();
-  }catch(e){say('Error: '+esc(e.message))}
+  }catch(e){say('Error: '+esc(e.message==='Failed to fetch'?'no se puede conectar con Apps Script':e.message)+'. Revisa la dirección y la clave en el <a href="editor.html">Editor</a> (pulsa «Olvidar clave»).')}
 }
 function monday(iso){const d=new Date(iso+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toLocaleDateString('sv')}
 function render(){
