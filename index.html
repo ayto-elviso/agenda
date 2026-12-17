@@ -1312,12 +1312,19 @@
     }
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushStats(); });
 
-    // Una visita por dispositivo y día, más la primera vez que se entra
+    // Una visita por dispositivo y día, más la primera vez que se entra.
+    // Solo se da por contada cuando el servidor confirma, para no perder visitas si falla la conexión.
     (function countVisit() {
       const today = dayIso(new Date());
       const origin = (new URLSearchParams(location.search).get('o') || 'directo').toLowerCase();
-      if (ls.get('stat-day') !== today) { ls.set('stat-day', today); track('visita', origin); }
-      if (!ls.get('stat-new')) { ls.set('stat-new', '1'); track('nueva', origin); }
+      const items = [];
+      if (ls.get('stat-day') !== today) items.push({ t: 'visita', k: origin });
+      if (!ls.get('stat-new')) items.push({ t: 'nueva', k: origin });
+      if (!items.length) return;
+      fetch(STATS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'track', items }), keepalive: true })
+        .then((r) => r.json())
+        .then((out) => { if (out && out.ok) { ls.set('stat-day', today); ls.set('stat-new', '1'); } })
+        .catch(() => {});
     })();
 
     let interestCounts = {};
@@ -2062,7 +2069,10 @@
       const wd = normalizeText(DAYS_FULL[day.getDay()]);
       const re = new RegExp('(?:^|[^a-z])' + wd + '\\s+' + day.getDate() + '(?![\\d:])');
       const line = splitProgram(ev.programa).find((l) => re.test(normalizeText(l)));
-      return line ? fmtHora(line.replace(re, ' ')) : '';
+      if (!line) return '';
+      // Solo vale si la línea trae una hora; si no (p. ej. «Sesión 1: Elección de un lugar…»), se usa la hora general
+      const rest = line.replace(re, ' ');
+      return /\d{1,2}[:.]\d{2}|\b\d{1,2}\s?h\b/.test(rest) ? fmtHora(rest) : '';
     }
 
     function weekEventsOf(day, all) {
@@ -2213,7 +2223,8 @@
       const out = Object.assign({}, it);
       const titleX = featured ? FEAT_TITLE_X : TITLE_X;
       const fullW = WEEK_W - WEEK_MARGIN - titleX;
-      out.timeText = compactHora(it.hora);
+      const compact = compactHora(it.hora);
+      out.timeText = /\d/.test(compact) && compact.length <= 24 ? compact : '';
       ctx.font = `700 ${TIME_FS}px ${WEEK_FONT}`;
       const timeW = out.timeText ? ctx.measureText(out.timeText).width + 26 : 0;
       ctx.font = `800 ${TITLE_FS}px ${WEEK_FONT}`;
