@@ -365,6 +365,7 @@
     .event-desc { margin-top: 18px; font-size: 15px; line-height: 1.6; color: #323e50; }
     .event-desc p { margin-bottom: 10px; }
     .event-desc p:last-child { margin-bottom: 0; }
+    .insc-p { display: block; margin-top: 8px; }
     .event-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; padding-top: 20px; }
     .btn { min-height: 54px; font-size: 16px; border-radius: 14px; }
     .btn svg { width: 20px; height: 20px; }
@@ -1385,7 +1386,7 @@
       } else if (ev.lugar) {
         rows.push(infoRow(ICONS.pin, `<a class="map-link" href="${escapeHtml(mapUrl(ev))}" target="_blank" rel="noopener noreferrer" aria-label="Ver ${escapeHtml(ev.lugar)} en el mapa">${escapeHtml(ev.lugar)}</a>`));
       }
-      if (ev.inscripcion) rows.push(infoRow(ICONS.clipboard, `<strong>Inscripción:</strong> ${linkify(ev.inscripcion)}`));
+      if (ev.inscripcion) rows.push(infoRow(ICONS.clipboard, `<strong>Inscripción:</strong> ${splitParagraphs(ev.inscripcion).map((para, i) => i ? `<span class="insc-p">${linkify(para)}</span>` : linkify(para)).join('')}`));
 
       let programBtn = '';
       let programList = '';
