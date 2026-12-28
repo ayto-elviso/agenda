@@ -1530,6 +1530,15 @@
       });
     }
 
+    // Orden de la fila de hoy: primero los estrenos (primer día de un evento de varios días) y después
+    // de menos a más días de actividad. A igualdad, por hora de inicio.
+    function stripRank(ev, today) {
+      const dates = programDates(ev);
+      const days = dates ? dates.length : daysBetween(ev.startDate, ev.endDate) + 1;
+      const first = dates ? dates[0] : ev.startDate;
+      return days > 1 && isSameDay(first, today) ? 0 : days;
+    }
+
     // "La agenda de hoy": bolas de los eventos que llevan la etiqueta "Hoy" (con las mismas reglas que las
     // tarjetas). Al tocar una, la página baja hasta ese evento y lo resalta un momento.
     function renderTodayStrip(events) {
@@ -1538,7 +1547,7 @@
       const today = startOfToday();
       const list = (events || [])
         .filter((ev) => { const b = getBadge(ev, today); return b && b.text === 'Hoy'; })
-        .sort((a, b) => parseTimeMinutes(a.hora) - parseTimeMinutes(b.hora));
+        .sort((a, b) => stripRank(a, today) - stripRank(b, today) || parseTimeMinutes(a.hora) - parseTimeMinutes(b.hora));
       if (!list.length) {
         strip.hidden = true;
         strip.innerHTML = '';
